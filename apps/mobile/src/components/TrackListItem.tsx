@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surfaceSubtle,
   },
   playingContainer: {
-    backgroundColor: 'rgba(29, 185, 84, 0.1)',
+    backgroundColor: theme.colors.primaryMuted,
   },
   artworkPlaceholder: {
     width: 46,

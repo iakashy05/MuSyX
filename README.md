@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Platform" />
   <img src="https://img.shields.io/badge/React%20Native-0.86-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React Native" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Design-Spotify%20Dark-1DB954?style=flat-square&logo=spotify&logoColor=white" alt="Theme" />
+  <img src="https://img.shields.io/badge/Design-Electric%20Blue-3B82F6?style=flat-square" alt="Theme" />
   <img src="https://img.shields.io/badge/License-MIT-gray?style=flat-square" alt="License" />
 </p>
 
@@ -17,7 +17,7 @@
 ## ✨ Features
 
 - **⚡ Instant Local Indexing** — Scans and catalogs on-device audio files (`.m4a`, `.mp3`, `.flac`, `.wav`) with automated ringtone & notification filtering ($< 15\text{s}$).
-- **🎨 Dark Spotify / shadcn UI** — Refined dark surface palette, crisp contrast ratios, and `lucide-react-native` icons.
+- **🎨 Midnight Blue & Dark shadcn UI** — Refined dark surfaces, vibrant electric blue accents, crisp contrast ratios, and `lucide-react-native` icons.
 - **🎵 Real-time Audio Playback** — Gapless queue management, smart seek scrubbing, auto-advancing, shuffle, and repeat modes (`all` / `one` / `off`).
 - **🎛️ Docked Mini-Player** — Bottom-docked player bar with live progress indicator, track info, and responsive controls.
 - **💿 Full-Screen Player Modal** — Vinyl artwork visualizer, precision duration seeker, queue position counter, and playback toggles.
@@ -37,7 +37,7 @@ MusicPlayer/
 │       │   ├── features/      # PlayerContext, Audio Library state hooks
 │       │   ├── screens/       # LibraryScreen, PlayerModal
 │       │   ├── services/      # Local media scanner & decoupled audio driver
-│       │   ├── theme/         # Spotify dark theme colors & typography
+│       │   ├── theme/         # Midnight Blue theme colors & typography
 │       │   ├── types/         # Track & playback data contracts
 │       │   └── utils/         # Time formatters & filename parsers
 │       └── app.json           # Native Android permissions & bundle configuration

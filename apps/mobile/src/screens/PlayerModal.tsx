@@ -182,9 +182,9 @@ export function PlayerModal() {
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
           >
             {isPlaying ? (
-              <Pause size={32} color="#0d1017" fill="#0d1017" />
+              <Pause size={32} color="#ffffff" fill="#ffffff" />
             ) : (
-              <Play size={32} color="#0d1017" fill="#0d1017" style={{ marginLeft: 3 }} />
+              <Play size={32} color="#ffffff" fill="#ffffff" style={{ marginLeft: 3 }} />
             )}
           </Pressable>
 
