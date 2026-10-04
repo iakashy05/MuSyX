@@ -1,0 +1,10 @@
+fastapi>=0.100.0
+uvicorn>=0.22.0
+yt-dlp>=2024.0.0
+spotipy>=2.23.0
+mutagen>=1.47.0
+requests>=2.31.0
+pillow>=10.0.0
+websockets>=11.0
+static-ffmpeg>=2.5
+ytmusicapi>=1.12.0

@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music Downloader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131926;
+      --card-hover: #182030;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-focus: #06b6d4;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #06b6d4;
+      --accent-hover: #0891b2;
+      --accent-glow: rgba(6, 182, 212, 0.15);
+      --success: #10b981;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 840px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 4px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #06b6d4, #3b82f6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 800;
+      font-size: 16px;
+      box-shadow: 0 4px 14px var(--accent-glow);
+    }
+
+    h1 {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .nav-tabs {
+      display: flex;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--bg);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    /* Save Location Bar */
+    .save-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 12px;
+    }
+
+    .save-location {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--text-muted);
+    }
+
+    .save-location strong {
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+    }
+
+    .save-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-sm {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-sm:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    /* Search Bar */
+    .input-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 8px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .input-card:focus-within {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .url-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      padding: 8px 10px;
+      font-family: inherit;
+    }
+
+    .url-input::placeholder {
+      color: #64748b;
+    }
+
+    .btn {
+      background: var(--accent);
+      color: #041014;
+      font-weight: 700;
+      font-size: 13px;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #22d3ee;
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    /* Alert */
+    .alert {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .alert-error {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      color: #fca5a5;
+    }
+
+    .alert-success {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      color: #6ee7b7;
+    }
+
+    /* Collection Preview */
+    .collection-header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .collection-cover {
+      width: 72px;
+      height: 72px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      background: #1e293b;
+    }
+
+    .collection-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .collection-meta h2 {
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .collection-meta p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .collection-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Track List */
+    .tracks-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .tracks-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .track-list {
+      display: flex;
+      flex-direction: column;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    .track-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      transition: background 0.15s;
+    }
+
+    .track-item:last-child {
+      border-bottom: none;
+    }
+
+    .track-item:hover {
+      background: var(--card-hover);
+    }
+
+    .track-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      width: 20px;
+      text-align: right;
+    }
+
+    .track-cover {
+      width: 38px;
+      height: 38px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #1e293b;
+      flex-shrink: 0;
+    }
+
+    .track-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .track-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-artist {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .track-duration {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .track-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-dl-single {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s;
+    }
+
+    .btn-dl-single:hover:not(:disabled) {
+      background: var(--accent);
+      color: #041014;
+      border-color: var(--accent);
+    }
+
+    .btn-dl-single:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+    }
+
+    .badge-downloading {
+      background: rgba(6, 182, 212, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(6, 182, 212, 0.3);
+      animation: pulse 1.5s infinite;
+    }
+
+    .badge-converting {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .badge-completed {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .badge-error {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* Library Screen */
+    .library-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .library-item:hover {
+      background: var(--card-hover);
+    }
+
+    .library-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .library-name {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .library-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .library-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-icon {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 8px;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-icon:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+    }
+
+    .btn-icon.btn-danger:hover {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .empty-state {
+      padding: 40px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* YouTube Music / OuterTune Search Results */
+    .search-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      transition: background 0.15s ease;
+    }
+    .search-item:hover {
+      background: var(--card-hover);
+    }
+    .search-cover {
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #1e293b;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .search-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .search-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+    .search-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .album-pill {
+      background: rgba(6, 182, 212, 0.12);
+      color: #38bdf8;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 600px) {
+      .collection-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .collection-actions {
+        width: 100%;
+      }
+      .collection-actions .btn {
+        flex: 1;
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo-badge">♬</div>
+        <div>
+          <h1>Music Downloader</h1>
+        </div>
+      </div>
+      <div class="nav-tabs">
+        <button class="tab-btn active" id="tabDownloader" onclick="switchTab('downloader')">Downloader</button>
+        <button class="tab-btn" id="tabLibrary" onclick="switchTab('library')">Library (<span id="libCount">0</span>)</button>
+      </div>
+    </header>
+
+    <!-- Save Location Status Bar -->
+    <div class="save-bar">
+      <div class="save-location">
+        <span>📁 Destination on Disk:</span>
+        <strong id="displaySaveDir" title="Desktop/Music">Loading...</strong>
+      </div>
+      <div class="save-actions">
+        <button class="btn-sm" onclick="openFolder()" title="Open destination folder in Windows Explorer">Open Folder</button>
+        <button class="btn-sm" onclick="promptChangeFolder()" title="Change destination folder">Change</button>
+      </div>
+    </div>
+
+    <!-- Direct-to-Disk Notice -->
+    <div style="font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 6px; padding: 0 4px;">
+      <span style="color: #10b981;">⚡</span>
+      <span>Audio streams directly from YouTube to your local hard drive. Zero browser bandwidth or browser caching used.</span>
+    </div>
+
+    <!-- Downloader View -->
+    <main id="viewDownloader" style="display: flex; flex-direction: column; gap: 14px;">
+      <div class="input-card">
+        <input
+          type="text"
+          id="urlInput"
+          class="url-input"
+          placeholder="Search any song (OuterTune engine) or paste Spotify link..."
+          autocomplete="off"
+        />
+        <button class="btn" id="btnParse" onclick="handleInputSubmit()">
+          <span>Search / Load</span>
+        </button>
+      </div>
+
+      <div id="alertBox" style="display: none;"></div>
+
+      <!-- YouTube Music / OuterTune Search Results -->
+      <div id="searchCard" style="display: none; flex-direction: column; gap: 14px;">
+        <div class="tracks-card">
+          <div class="tracks-header">
+            <span>YOUTUBE MUSIC RESULTS</span>
+            <span id="searchSummary">0 songs</span>
+          </div>
+          <div class="track-list" id="searchResultsList"></div>
+        </div>
+      </div>
+
+      <div id="collectionCard" style="display: none; flex-direction: column; gap: 14px;">
+        <div class="collection-header">
+          <img id="collCover" class="collection-cover" src="" alt="Cover" />
+          <div class="collection-meta">
+            <h2 id="collTitle">Collection Title</h2>
+            <p id="collInfo">0 tracks</p>
+          </div>
+          <div class="collection-actions">
+            <button class="btn" id="btnMainDownload" onclick="handleMainDownload()">
+              <span id="btnMainDownloadText">Download</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="tracks-card">
+          <div class="tracks-header">
+            <span>TRACKLIST</span>
+            <span id="tracksSummary">0 items</span>
+          </div>
+          <div class="track-list" id="trackList"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Library View -->
+    <main id="viewLibrary" style="display: none; flex-direction: column; gap: 14px;">
+      <div class="tracks-card">
+        <div class="tracks-header">
+          <span>DOWNLOADED TRACKS</span>
+          <button class="btn-secondary btn" style="padding: 4px 10px; font-size: 11px;" onclick="fetchLibrary()">Refresh</button>
+        </div>
+        <div id="libraryList" class="track-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let currentCollection = null;
+    let currentDownloadsDir = '';
+    let trackProgress = {};
+    let ws = null;
+
+    // Connect WebSocket for live progress
+    function connectWs() {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${window.location.host}/ws/progress`);
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.track_id) {
+            trackProgress[data.track_id] = data;
+            updateTrackStatus(data.track_id, data);
+            if (data.status === 'completed') {
+              fetchLibrary();
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+
+      ws.onclose = () => {
+        setTimeout(connectWs, 3000);
+      };
+    }
+    connectWs();
+
+    // Fetch health and destination directory
+    async function initHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        currentDownloadsDir = data.downloads_dir || '';
+        document.getElementById('displaySaveDir').textContent = currentDownloadsDir;
+        document.getElementById('displaySaveDir').title = currentDownloadsDir;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    initHealth();
+
+    async function openFolder() {
+      try {
+        await fetch('/api/open-folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: currentDownloadsDir })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function promptChangeFolder() {
+      const newPath = prompt('Enter destination directory path on your computer:', currentDownloadsDir);
+      if (!newPath || !newPath.trim() || newPath === currentDownloadsDir) return;
+
+      try {
+        const res = await fetch('/api/set-download-dir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ directory: newPath.trim() })
+        });
+        const data = await res.json();
+        if (data.success) {
+          currentDownloadsDir = data.downloads_dir;
+          document.getElementById('displaySaveDir').textContent = currentDownloadsDir;
+          showAlert(`Download destination updated to: ${currentDownloadsDir}`);
+          fetchLibrary();
+        }
+      } catch (e) {
+        showAlert('Failed to update directory', true);
+      }
+    }
+
+    function showAlert(msg, isError = false) {
+      const box = document.getElementById('alertBox');
+      box.className = `alert ${isError ? 'alert-error' : 'alert-success'}`;
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    function clearAlert() {
+      const box = document.getElementById('alertBox');
+      box.style.display = 'none';
+      box.textContent = '';
+    }
+
+    function switchTab(tab) {
+      const downView = document.getElementById('viewDownloader');
+      const libView = document.getElementById('viewLibrary');
+      const btnDown = document.getElementById('tabDownloader');
+      const btnLib = document.getElementById('tabLibrary');
+
+      if (tab === 'downloader') {
+        downView.style.display = 'flex';
+        libView.style.display = 'none';
+        btnDown.classList.add('active');
+        btnLib.classList.remove('active');
+      } else {
+        downView.style.display = 'none';
+        libView.style.display = 'flex';
+        btnLib.classList.add('active');
+        btnDown.classList.remove('active');
+        fetchLibrary();
+      }
+    }
+
+    function formatDuration(ms) {
+      if (!ms) return '0:00';
+      const sec = Math.floor((ms / 1000) % 60);
+      const min = Math.floor((ms / (1000 * 60)) % 60);
+      return `${min}:${sec < 10 ? '0' : ''}${sec}`;
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    let currentSearchResults = [];
+
+    // Enter key listener
+    document.addEventListener('DOMContentLoaded', () => {
+      const inp = document.getElementById('urlInput');
+      if (inp) {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') handleInputSubmit();
+        });
+      }
+    });
+
+    async function handleInputSubmit() {
+      const input = document.getElementById('urlInput');
+      const val = input.value.trim();
+      if (!val) return;
+
+      if (val.startsWith('http://') || val.startsWith('https://') || val.includes('spotify.com')) {
+        handleParse(val);
+      } else {
+        handleSearch(val);
+      }
+    }
+
+    async function handleSearch(query) {
+      const btn = document.getElementById('btnParse');
+      clearAlert();
+      btn.disabled = true;
+      btn.textContent = 'Searching...';
+
+      document.getElementById('collectionCard').style.display = 'none';
+      const searchCard = document.getElementById('searchCard');
+      searchCard.style.display = 'none';
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.detail || 'YouTube Music search failed.');
+        }
+
+        currentSearchResults = data.results || [];
+        renderSearchResults(currentSearchResults);
+      } catch (err) {
+        showAlert(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Search / Load';
+      }
+    }
+
+    function renderSearchResults(results) {
+      const searchCard = document.getElementById('searchCard');
+      const list = document.getElementById('searchResultsList');
+      const summary = document.getElementById('searchSummary');
+
+      if (!results.length) {
+        showAlert('No matching tracks found on YouTube Music.', true);
+        return;
+      }
+
+      summary.textContent = `${results.length} songs found`;
+      list.innerHTML = '';
+
+      results.forEach((r) => {
+        const item = document.createElement('div');
+        item.className = 'search-item';
+        item.id = `track-${r.id}`;
+        item.innerHTML = `
+          <img class="search-cover" src="${r.cover_art || ''}" alt="Cover" loading="lazy" />
+          <div class="search-meta">
+            <div class="search-title" title="${r.title}">${r.title}</div>
+            <div class="search-sub">
+              <span title="${r.artist}">${r.artist}</span>
+              ${r.album ? `<span class="album-pill" title="${r.album}">${r.album}</span>` : ''}
+              <span>•</span>
+              <span>${r.duration || '0:00'}</span>
+            </div>
+          </div>
+          <div class="track-actions">
+            <button class="btn btn-sm" id="btn-dl-${r.id}" onclick="downloadSearchResult('${r.id}')" title="Download this song to Desktop">
+              <span>⬇ Download</span>
+            </button>
+            <div class="track-status" id="status-${r.id}"></div>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+
+      searchCard.style.display = 'flex';
+    }
+
+    async function downloadSearchResult(trackId) {
+      const track = currentSearchResults.find(t => t.id === trackId);
+      if (!track) return;
+
+      const btn = document.getElementById(`btn-dl-${trackId}`);
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tracks: [track],
+            collection_name: null,
+            download_dir: currentDownloadsDir
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Download error');
+        showAlert(`Downloading "${track.title}" directly to your Desktop.`);
+      } catch (e) {
+        showAlert(e.message, true);
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function handleParse(urlParam) {
+      const input = document.getElementById('urlInput');
+      const btn = document.getElementById('btnParse');
+      const url = urlParam || input.value.trim();
+      if (!url) return;
+
+      clearAlert();
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+
+      document.getElementById('searchCard').style.display = 'none';
+
+      try {
+        const res = await fetch('/api/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.detail || 'Failed to extract Spotify details.');
+        }
+
+        currentCollection = data.data;
+        renderCollection(currentCollection);
+      } catch (err) {
+        showAlert(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Search / Load';
+      }
+    }
+
+    function renderCollection(col) {
+      const card = document.getElementById('collectionCard');
+      document.getElementById('collTitle').textContent = col.title || 'Collection';
+      
+      const isPlaylist = col.type === 'playlist' || col.type === 'album';
+      document.getElementById('collInfo').textContent = `${col.tracks.length} track(s) • ${col.type ? col.type.toUpperCase() : 'MUSIC'}`;
+      
+      const coverImg = document.getElementById('collCover');
+      coverImg.src = col.cover_art || col.tracks[0]?.cover_art || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="%231e293b"/></svg>';
+
+      const mainBtnText = document.getElementById('btnMainDownloadText');
+      if (isPlaylist) {
+        mainBtnText.textContent = `Download Playlist as Folder (${col.tracks.length})`;
+      } else {
+        mainBtnText.textContent = `Download Song`;
+      }
+
+      document.getElementById('tracksSummary').textContent = `${col.tracks.length} track(s)`;
+
+      const list = document.getElementById('trackList');
+      list.innerHTML = '';
+
+      col.tracks.forEach((t, i) => {
+        const item = document.createElement('div');
+        item.className = 'track-item';
+        item.id = `track-${t.id}`;
+        item.innerHTML = `
+          <span class="track-num">${i + 1}</span>
+          <img class="track-cover" src="${t.cover_art || coverImg.src}" alt="cover" loading="lazy" />
+          <div class="track-info">
+            <div class="track-title" title="${t.title}">${t.title}</div>
+            <div class="track-artist" title="${t.artist}">${t.artist}</div>
+          </div>
+          <span class="track-duration">${formatDuration(t.duration_ms)}</span>
+          <div class="track-actions">
+            <button class="btn-dl-single" id="btn-dl-${t.id}" title="Download just this song" onclick="downloadSingleTrack('${t.id}')">
+              <span>⬇</span>
+            </button>
+            <div class="track-status" id="status-${t.id}">
+              <span class="badge">Ready</span>
+            </div>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+
+      card.style.display = 'flex';
+    }
+
+    // Download whole collection (or single song if track link)
+    async function handleMainDownload() {
+      if (!currentCollection || !currentCollection.tracks.length) return;
+      const btn = document.getElementById('btnMainDownload');
+      btn.disabled = true;
+
+      const isPlaylist = currentCollection.type === 'playlist' || currentCollection.type === 'album';
+      // When downloading a playlist, create a subfolder with collection.title.
+      // When downloading a single song, folder_name is null so it saves directly into destination without extra folder.
+      const folderName = isPlaylist ? currentCollection.title : null;
+
+      try {
+        const res = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tracks: currentCollection.tracks,
+            collection_name: folderName,
+            download_dir: currentDownloadsDir
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Download error');
+        
+        showAlert(
+          isPlaylist
+            ? `Downloading playlist into folder "${currentCollection.title}" on your Desktop.`
+            : `Downloading song directly to your Desktop.`
+        );
+      } catch (e) {
+        showAlert(e.message, true);
+        btn.disabled = false;
+      }
+    }
+
+    // Download only ONE specific song from the playlist
+    async function downloadSingleTrack(trackId) {
+      if (!currentCollection) return;
+      const track = currentCollection.tracks.find(t => t.id === trackId);
+      if (!track) return;
+
+      const btn = document.getElementById(`btn-dl-${trackId}`);
+      if (btn) btn.disabled = true;
+
+      // Single track download saves directly to destination without creating playlist folder
+      try {
+        const res = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tracks: [track],
+            collection_name: null,
+            download_dir: currentDownloadsDir
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Download error');
+        showAlert(`Queued "${track.title}" for download to your Desktop.`);
+      } catch (e) {
+        showAlert(e.message, true);
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function updateTrackStatus(trackId, data) {
+      const container = document.getElementById(`status-${trackId}`);
+      if (!container) return;
+
+      let badgeClass = 'badge';
+      let text = data.status;
+
+      if (data.status === 'downloading') {
+        badgeClass = 'badge badge-downloading';
+        text = `${data.percentage}%`;
+      } else if (data.status === 'converting') {
+        badgeClass = 'badge badge-converting';
+        text = 'M4A...';
+      } else if (data.status === 'completed') {
+        badgeClass = 'badge badge-completed';
+        text = 'Done ✓';
+        const singleBtn = document.getElementById(`btn-dl-${trackId}`);
+        if (singleBtn) singleBtn.style.display = 'none';
+      } else if (data.status === 'error') {
+        badgeClass = 'badge badge-error';
+        text = 'Failed';
+        container.title = data.error || '';
+        const singleBtn = document.getElementById(`btn-dl-${trackId}`);
+        if (singleBtn) singleBtn.disabled = false;
+      }
+
+      container.innerHTML = `<span class="${badgeClass}">${text}</span>`;
+    }
+
+    async function fetchLibrary() {
+      try {
+        const res = await fetch('/api/files');
+        const data = await res.json();
+        if (!data.success) return;
+
+        document.getElementById('libCount').textContent = data.files.length;
+        const list = document.getElementById('libraryList');
+
+        if (!data.files.length) {
+          list.innerHTML = `<div class="empty-state">No downloaded tracks found in destination folder.</div>`;
+          return;
+        }
+
+        list.innerHTML = data.files.map(f => `
+          <div class="library-item">
+            <div class="library-meta">
+              <div class="library-name" title="${f.name}">${f.name}</div>
+              <div class="library-sub">
+                <span>${formatBytes(f.size)}</span>
+                ${f.folder ? `<span>📁 ${f.folder}</span>` : '<span>📁 Root</span>'}
+              </div>
+            </div>
+            <div class="library-actions">
+              <button class="btn-sm" style="display: flex; align-items: center; gap: 4px;" title="Show in Windows File Explorer" onclick="revealFile('${encodeURIComponent(f.name)}', '${encodeURIComponent(f.folder || '')}')">
+                <span>📁 Show on Disk</span>
+              </button>
+              <button class="btn-icon btn-danger" title="Delete from Disk" onclick="deleteFile('${f.name}', '${f.folder || ''}')">✕</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function revealFile(encodedName, encodedFolder) {
+      try {
+        const name = decodeURIComponent(encodedName);
+        const folder = decodeURIComponent(encodedFolder);
+        await fetch('/api/reveal-file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: name, folder: folder })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function deleteFile(filename, folder) {
+      if (!confirm(`Delete "${filename}"?`)) return;
+      try {
+        const q = folder ? `?folder=${encodeURIComponent(folder)}` : '';
+        await fetch(`/api/files/delete/${encodeURIComponent(filename)}${q}`, { method: 'DELETE' });
+        fetchLibrary();
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    // Auto load library on start
+    fetchLibrary();
+  </script>
+</body>
+</html>

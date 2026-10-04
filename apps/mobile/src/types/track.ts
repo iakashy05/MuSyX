@@ -1,0 +1,16 @@
+export interface Track {
+  id: string;
+  uri: string;
+  filename: string;
+  title: string;
+  artist: string;
+  album?: string;
+  duration: number; // in seconds
+  creationTime?: number;
+  modificationTime?: number;
+  extension: string;
+  isFavorite?: boolean;
+}
+
+export type TrackSortOption = 'title' | 'artist' | 'duration' | 'dateAdded';
+export type SortDirection = 'asc' | 'desc';

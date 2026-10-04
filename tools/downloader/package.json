@@ -1,0 +1,10 @@
+{
+  "name": "spotify-music-downloader-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Python FastAPI backend for downloading music from YouTube using Spotify URLs",
+  "scripts": {
+    "start": "python backend/main.py",
+    "dev": "python backend/main.py"
+  }
+}

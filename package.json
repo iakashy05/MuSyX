@@ -1,0 +1,12 @@
+{
+  "name": "musyx",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "start": "npm --prefix apps/mobile start",
+    "android": "npm --prefix apps/mobile run android",
+    "web": "npm --prefix apps/mobile run web",
+    "downloader": "python tools/downloader/backend/main.py",
+    "dev": "python tools/downloader/backend/main.py"
+  }
+}
