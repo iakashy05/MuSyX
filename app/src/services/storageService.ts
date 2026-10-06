@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PlaybackSession, Playlist } from '@/types';
+import { PlaybackSession, Playlist, Track } from '@/types';
 
 const STORAGE_KEYS = {
   FAVORITES: '@musyx_favorite_track_ids',
   PLAYLISTS: '@musyx_custom_playlists',
   SESSION: '@musyx_playback_session',
+  RECENTLY_PLAYED: '@musyx_recently_played_tracks',
   SETTINGS: '@musyx_user_settings',
 } as const;
 
@@ -82,6 +83,21 @@ export class StorageService {
 
   async clearPlaybackSession(): Promise<void> {
     return this.removeItem(STORAGE_KEYS.SESSION);
+  }
+
+  // --- Recently Played Persistence ---
+
+  async getRecentlyPlayed(): Promise<Track[]> {
+    return this.getItem<Track[]>(STORAGE_KEYS.RECENTLY_PLAYED, []);
+  }
+
+  async addToRecentlyPlayed(track: Track): Promise<Track[]> {
+    const current = await this.getRecentlyPlayed();
+    // Prepend and deduplicate by track ID, keeping max 20 tracks
+    const filtered = current.filter((t) => t.id !== track.id);
+    const updated = [track, ...filtered].slice(0, 20);
+    await this.setItem<Track[]>(STORAGE_KEYS.RECENTLY_PLAYED, updated);
+    return updated;
   }
 
   // --- Custom Playlists Persistence ---

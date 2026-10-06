@@ -58,29 +58,6 @@ export function LibraryScreen({
   const renderHeader = () => {
     return (
       <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View>
-            <View style={styles.badgeRow}>
-              <View style={styles.statusDot} />
-              <Text style={styles.badgeText}>MuSyX • OFFLINE</Text>
-            </View>
-            <Text style={styles.title}>Your Library</Text>
-          </View>
-
-          {isPermissionGranted && (
-            <Pressable
-              style={({ pressed }) => [styles.rescanButton, pressed && styles.rescanButtonPressed]}
-              onPress={rescan}
-              disabled={loading || refreshing}
-              accessibilityRole="button"
-              accessibilityLabel="Rescan library"
-            >
-              <RotateCw size={14} color={theme.colors.primary} />
-              <Text style={styles.rescanButtonText}>Rescan</Text>
-            </Pressable>
-          )}
-        </View>
-
         {error && (
           <View style={styles.errorBanner}>
             <Text style={styles.errorText}>{error}</Text>
@@ -91,20 +68,12 @@ export function LibraryScreen({
         )}
 
         {isPermissionGranted && tracks.length > 0 && (
-          <>
-            <SearchBar
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onClear={() => setSearchQuery('')}
-              count={filteredTracks.length}
-            />
-            <SortBar
-              currentSort={sortOption}
-              sortDirection={sortDirection}
-              onSelectSort={setSortOption}
-              onToggleDirection={toggleSortDirection}
-            />
-          </>
+          <SortBar
+            currentSort={sortOption}
+            sortDirection={sortDirection}
+            onSelectSort={setSortOption}
+            onToggleDirection={toggleSortDirection}
+          />
         )}
       </View>
     );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, TextInput, View, Text, Pressable } from 'react-native';
+import { StyleSheet, TextInput, View, Pressable } from 'react-native';
 import { Search as SearchIcon, X as ClearIcon } from 'lucide-react-native';
 import { theme } from '@/theme';
 
@@ -8,7 +8,6 @@ interface SearchBarProps {
   onChangeText: (text: string) => void;
   onClear: () => void;
   placeholder?: string;
-  count?: number;
 }
 
 export function SearchBar({
@@ -16,7 +15,6 @@ export function SearchBar({
   onChangeText,
   onClear,
   placeholder = 'Search tracks, artists...',
-  count,
 }: SearchBarProps) {
   return (
     <View style={styles.container}>
@@ -38,37 +36,31 @@ export function SearchBar({
           </Pressable>
         )}
       </View>
-
-      {count !== undefined && (
-        <View style={styles.countBadge}>
-          <Text style={styles.countText}>{count}</Text>
-        </View>
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    width: '100%',
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   inputWrapper: {
-    flex: 1,
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surfaceElevated,
     borderColor: theme.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: 12,
-    height: 42,
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: 14,
+    height: 44,
   },
   searchIcon: {
-    marginRight: 8,
+    marginRight: 10,
   },
   input: {
     flex: 1,
@@ -78,21 +70,5 @@ const styles = StyleSheet.create({
   },
   clearButton: {
     padding: 4,
-  },
-  countBadge: {
-    backgroundColor: theme.colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    paddingHorizontal: 10,
-    height: 42,
-    borderRadius: theme.borderRadius.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  countText: {
-    color: theme.colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
 });

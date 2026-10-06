@@ -27,7 +27,7 @@ export interface UseAudioLibraryReturn {
   openAppSettings: () => Promise<void>;
 }
 
-export function useAudioLibrary(): UseAudioLibraryReturn {
+export function useAudioLibraryInternal(): UseAudioLibraryReturn {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);

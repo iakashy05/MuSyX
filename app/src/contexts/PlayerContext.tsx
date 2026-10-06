@@ -173,6 +173,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         isAudioLoadedRef.current = true;
         await playerService.playTrack(track);
         saveSession({ track, queueIndex: index, position: 0 });
+        storageService.addToRecentlyPlayed(track).catch(() => {});
       } catch (err) {
         console.error('[MuSyX Player] Failed to play track:', err);
         setIsPlaying(false);

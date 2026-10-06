@@ -56,7 +56,7 @@ export function PermissionCard({
       <View style={styles.privacyRow}>
         <ShieldCheck size={14} color={theme.colors.textMuted} style={{ marginRight: 6 }} />
         <Text style={styles.privacyNote}>
-          100% offline. No files or personal data are ever uploaded.
+          Your audio files and personal data never leave your device.
         </Text>
       </View>
     </View>
