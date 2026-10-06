@@ -19,8 +19,9 @@ import {
   Repeat,
   Repeat1,
   Music,
+  Heart,
 } from 'lucide-react-native';
-import { usePlayer } from '@/hooks';
+import { usePlayer, useFavorites } from '@/hooks';
 import { Slider } from '@/components/ui';
 import { formatDuration } from '@/utils';
 import { theme } from '@/theme';
@@ -48,6 +49,8 @@ export function PlayerModal() {
     closeModal,
   } = usePlayer();
 
+  const { isFavorite, toggleFavorite } = useFavorites();
+
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
 
@@ -55,6 +58,7 @@ export function PlayerModal() {
     return null;
   }
 
+  const isFav = isFavorite(currentTrack.id);
   const effectiveDuration = duration > 0 ? duration : currentTrack.duration || 0;
   const currentDisplayPosition = isScrubbing ? scrubValue : position;
 
@@ -113,7 +117,7 @@ export function PlayerModal() {
           </View>
         </View>
 
-        {/* Track Title, Artist & Tag */}
+        {/* Track Title, Artist & Actions */}
         <View style={styles.metaSection}>
           <View style={styles.metaTextWrapper}>
             <Text style={styles.title} numberOfLines={2}>
@@ -123,10 +127,25 @@ export function PlayerModal() {
               {currentTrack.artist}
             </Text>
           </View>
-          <View style={styles.extensionBadge}>
-            <Text style={styles.extensionBadgeText}>
-              {(currentTrack.extension || 'AUDIO').toUpperCase()}
-            </Text>
+          <View style={styles.metaActionsRow}>
+            <Pressable
+              style={({ pressed }) => [styles.favoriteModalButton, pressed && styles.iconButtonPressed]}
+              onPress={() => toggleFavorite(currentTrack.id)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={isFav ? 'Remove from favorites' : 'Add to favorites'}
+            >
+              <Heart
+                size={24}
+                color={isFav ? theme.colors.primary : theme.colors.textMuted}
+                fill={isFav ? theme.colors.primary : 'transparent'}
+              />
+            </Pressable>
+            <View style={styles.extensionBadge}>
+              <Text style={styles.extensionBadgeText}>
+                {(currentTrack.extension || 'AUDIO').toUpperCase()}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -326,6 +345,18 @@ const styles = StyleSheet.create({
   metaTextWrapper: {
     flex: 1,
     marginRight: 16,
+  },
+  metaActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  favoriteModalButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     color: theme.colors.textPrimary,

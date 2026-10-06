@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable } from 'react-native';
-import { Play, Pause, SkipForward, Music } from 'lucide-react-native';
-import { usePlayer } from '@/hooks';
+import { Play, Pause, SkipForward, Music, Heart } from 'lucide-react-native';
+import { usePlayer, useFavorites } from '@/hooks';
 import { theme } from '@/theme';
 
 export function MiniPlayer() {
@@ -15,11 +15,15 @@ export function MiniPlayer() {
     openModal,
   } = usePlayer();
 
+  const { isFavorite, toggleFavorite } = useFavorites();
+
   if (!currentTrack) {
     return null;
   }
 
-  const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  const isFav = isFavorite(currentTrack.id);
+  const progressPercent =
+    duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
 
   return (
     <View style={styles.outerContainer}>
@@ -50,8 +54,25 @@ export function MiniPlayer() {
             </Text>
           </View>
 
-          {/* Quick Playback Controls */}
+          {/* Quick Playback & Favorite Controls */}
           <View style={styles.controlsRow}>
+            <Pressable
+              style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                toggleFavorite(currentTrack.id);
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={isFav ? 'Remove from favorites' : 'Add to favorites'}
+            >
+              <Heart
+                size={20}
+                color={isFav ? theme.colors.primary : theme.colors.textMuted}
+                fill={isFav ? theme.colors.primary : 'transparent'}
+              />
+            </Pressable>
+
             <Pressable
               style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
               onPress={(e) => {

@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
-import { Music, Play } from 'lucide-react-native';
+import { Music, Play, Heart } from 'lucide-react-native';
+import { useFavorites } from '@/hooks';
 import { Track } from '@/types';
 import { formatDuration } from '@/utils';
 import { theme } from '@/theme';
@@ -16,6 +17,8 @@ export const TrackListItem = memo(function TrackListItem({
   isPlaying = false,
   onPress,
 }: TrackListItemProps) {
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const isFav = isFavorite(track.id);
   const ext = track.extension ? track.extension.toUpperCase() : 'AUDIO';
 
   return (
@@ -52,6 +55,22 @@ export const TrackListItem = memo(function TrackListItem({
       </View>
 
       <View style={styles.trailingContainer}>
+        <Pressable
+          style={({ pressed }) => [styles.favoriteButton, pressed && styles.favoriteButtonPressed]}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            toggleFavorite(track.id);
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={isFav ? 'Remove from favorites' : 'Add to favorites'}
+        >
+          <Heart
+            size={17}
+            color={isFav ? theme.colors.primary : theme.colors.textMuted}
+            fill={isFav ? theme.colors.primary : 'transparent'}
+          />
+        </Pressable>
         <Text style={styles.duration}>{formatDuration(track.duration)}</Text>
       </View>
     </Pressable>
@@ -128,12 +147,23 @@ const styles = StyleSheet.create({
   },
   trailingContainer: {
     marginLeft: 10,
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  favoriteButton: {
+    padding: 4,
+    borderRadius: theme.borderRadius.full,
+  },
+  favoriteButtonPressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   duration: {
     color: theme.colors.textMuted,
     fontSize: 12,
     fontWeight: '500',
     fontVariant: ['tabular-nums'],
+    minWidth: 32,
+    textAlign: 'right',
   },
 });

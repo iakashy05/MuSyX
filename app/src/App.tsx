@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Platform, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { PlayerProvider } from '@/contexts';
+import { PlayerProvider, FavoritesProvider } from '@/contexts';
 import { usePlayer } from '@/hooks';
 import { LibraryScreen, PlayerModal } from '@/screens';
 import { MiniPlayer } from '@/components';
@@ -32,9 +32,11 @@ function AppContent() {
 
 export default function App() {
   return (
-    <PlayerProvider>
-      <AppContent />
-    </PlayerProvider>
+    <FavoritesProvider>
+      <PlayerProvider>
+        <AppContent />
+      </PlayerProvider>
+    </FavoritesProvider>
   );
 }
 

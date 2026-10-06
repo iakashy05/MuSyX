@@ -14,3 +14,22 @@ export interface Track {
 
 export type TrackSortOption = 'title' | 'artist' | 'duration' | 'dateAdded';
 export type SortDirection = 'asc' | 'desc';
+
+export interface PlaybackSession {
+  track: Track;
+  queue: Track[];
+  queueIndex: number;
+  position: number;
+  repeatMode: 'off' | 'all' | 'one';
+  isShuffle: boolean;
+  savedAt: number;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  description?: string;
+  trackIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
