@@ -1,31 +1,35 @@
-# Dependencies
+# Node Dependencies
 node_modules/
 */node_modules/
 package-lock.json
+!app/package-lock.json
 
-# Expo & Build artifacts
-.expo/
-*/.expo/
-.expo-shared/
-apps/mobile/android/
-apps/mobile/ios/
-apps/mobile/web-build/
+# Mobile App & Expo Artifacts
+app/.expo/
+app/.expo-shared/
+app/android/
+app/ios/
+app/web-build/
 
-# Tools & Downloader
-tools/downloader/frontend/dist/
-tools/downloader/backend/__pycache__/
-tools/downloader/backend/venv/
+# Python Tools & Environments
+__pycache__/
+*/__pycache__/
+*/*/__pycache__/
+*.py[cod]
+*$py.class
+tools/downloader/.venv/
+tools/downloader/venv/
 tools/downloader/logs/
 
-# Downloaded media files (ignore local audio, keep directory)
+# Downloaded Media Files (ignore audio, track directory)
 downloads/*
 !downloads/.gitkeep
 
-# Environment & secrets
+# Environment & Secrets
 .env*
 !.env.example
 
-# Logs & OS artifacts
+# OS & Editor Artifacts
 *.log
 .DS_Store
 Thumbs.db

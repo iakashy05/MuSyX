@@ -3,10 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "start": "npm --prefix apps/mobile start",
-    "android": "npm --prefix apps/mobile run android",
-    "web": "npm --prefix apps/mobile run web",
-    "downloader": "python tools/downloader/backend/main.py",
-    "dev": "python tools/downloader/backend/main.py"
+    "start": "npm --prefix app start",
+    "android": "npm --prefix app run android",
+    "web": "npm --prefix app run web",
+    "downloader": "python tools/downloader/main.py",
+    "dev": "npm --prefix app start"
   }
 }

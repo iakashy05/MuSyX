@@ -30,20 +30,39 @@
 
 ```text
 MusicPlayer/
-├── apps/
-│   └── mobile/                # React Native / Expo Mobile App
-│       ├── src/
-│       │   ├── components/    # MiniPlayer, TrackListItem, Search, Sort, UI primitives
-│       │   ├── features/      # PlayerContext, Audio Library state hooks
-│       │   ├── screens/       # LibraryScreen, PlayerModal
-│       │   ├── services/      # Local media scanner & decoupled audio driver
-│       │   ├── theme/         # Midnight Blue theme colors & typography
-│       │   ├── types/         # Track & playback data contracts
-│       │   └── utils/         # Time formatters & filename parsers
-│       └── app.json           # Native Android permissions & bundle configuration
+├── app/                               # 📱 React Native / Expo Mobile App (Node environment)
+│   ├── src/
+│   │   ├── components/                # Modular UI & Domain components
+│   │   │   ├── ui/                    # Base primitives (Button, Card, Badge, Slider)
+│   │   │   ├── library/               # TrackListItem, SearchBar, SortBar, EmptyState
+│   │   │   └── player/                # Docked MiniPlayer
+│   │   ├── contexts/                  # PlayerContext & global playback state
+│   │   ├── hooks/                     # Custom hooks (useAudioLibrary, usePlayer)
+│   │   ├── screens/                   # LibraryScreen, PlayerModal
+│   │   ├── services/                  # Media library scanner & audio driver
+│   │   ├── theme/                     # Theme tokens & electric blue palette
+│   │   ├── types/                     # TypeScript data contracts & models
+│   │   └── utils/                     # Time formatters & filename parsers
+│   ├── App.tsx                        # Root app component
+│   ├── app.json                       # Native permissions & configuration
+│   ├── package.json                   # Mobile dependencies
+│   ├── tsconfig.json                  # Path aliases configured (@/* -> src/*)
+│   └── node_modules/                  # The ONLY node_modules in workspace
 │
-└── tools/
-    └── downloader/            # Offline music downloader backend & web UI
+├── tools/
+│   └── downloader/                    # 🐍 Python FastAPI Backend (Python environment only)
+│       ├── templates/                 # Web UI template (index.html)
+│       ├── downloader.py              # yt-dlp & metadata engine
+│       ├── spotify_client.py          # Spotify playlist parser
+│       ├── ytmusic_client.py          # YouTube Music client
+│       ├── logger.py                  # Structured logging
+│       ├── main.py                    # FastAPI server entry point
+│       └── requirements.txt           # Python dependencies ONLY (no package.json)
+│
+├── downloads/                         # 🎵 Offline audio directory (.gitkeep tracked)
+├── .gitignore                         # Strict environment boundaries for Node & Python
+├── package.json                       # Root script orchestrator
+└── README.md                          # Documentation
 ```
 
 ---
@@ -54,23 +73,19 @@ MusicPlayer/
 
 - [Node.js](https://nodejs.org/) (v18+)
 - [Expo Go](https://expo.dev/go) on your Android device (or an Android emulator)
+- [Python](https://python.org/) (3.10+) for the offline downloader tool (optional)
 
-### Installation
+### Mobile App Installation & Run
 
 ```bash
 # Clone the repository
 git clone https://github.com/iakashy05/MuSyX.git
 cd MuSyX
 
-# Install dependencies
-npm install
-cd apps/mobile && npm install && cd ../..
-```
+# Install mobile dependencies
+cd app && npm install && cd ..
 
-### Running the App
-
-```bash
-# Start Metro bundler
+# Start Metro bundler from root
 npm start
 ```
 
