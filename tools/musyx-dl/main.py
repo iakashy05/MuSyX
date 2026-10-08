@@ -1,7 +1,6 @@
 import os
 import sys
 import asyncio
-import json
 from typing import List, Dict, Any, Optional
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -14,12 +13,13 @@ from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from pydantic import BaseModel
 
 from spotify_client import SpotifyClient
+from ytmusic_client import search_songs
 from downloader import YouTubeDownloader
 from logger import log_exception
 
 app = FastAPI(
-    title="Spotify Music Downloader API",
-    description="Python backend to parse Spotify links and download audio tracks via YouTube",
+    title="MuSyX Music Downloader API",
+    description="Python backend for MuSyX music streaming and downloading",
     version="1.0.0"
 )
 
@@ -41,7 +41,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-PROJECT_DIR = os.path.dirname(os.path.dirname(BASE_DIR))
 
 def get_desktop_dir() -> str:
     """Finds the user's Desktop directory across Windows (including OneDrive), macOS, Linux."""
@@ -123,14 +122,14 @@ def get_dashboard():
     if os.path.exists(index_path):
         with open(index_path, "r", encoding="utf-8") as f:
             return HTMLResponse(content=f.read())
-    return HTMLResponse("<h1>Music Downloader API is running</h1>")
+    return HTMLResponse("<h1>MuSyX Downloader API is running</h1>")
 
 
 @app.get("/api/health")
 def health_check():
     return {
         "status": "online",
-        "service": "spotify-music-downloader",
+        "service": "musyx-dl",
         "version": "1.0.0",
         "downloads_dir": DOWNLOADS_DIR,
         "desktop_dir": DESKTOP_DIR,
@@ -195,7 +194,6 @@ async def search_tracks(q: str):
     """Searches YouTube Music for tracks with full metadata and cover art."""
     if not q or not q.strip():
         return {"success": True, "results": []}
-    from ytmusic_client import search_songs
     loop = asyncio.get_running_loop()
     try:
         results = await loop.run_in_executor(None, search_songs, q.strip())
@@ -321,5 +319,5 @@ if __name__ == "__main__":
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    print("\n  \033[36m➜\033[0m  \033[1mDownloader API:\033[0m  \033[36mhttp://127.0.0.1:8000/\033[0m\n", flush=True)
+    print("\n  \033[36m➜\033[0m  \033[1mMuSyX Downloader API:\033[0m  \033[36mhttp://127.0.0.1:8000/\033[0m\n", flush=True)
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True, app_dir=BASE_DIR, log_level="warning")

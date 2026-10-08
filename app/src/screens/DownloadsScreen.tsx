@@ -84,7 +84,7 @@ export function DownloadsScreen({ hasMiniPlayer = false }: DownloadsScreenProps)
             </View>
           </View>
           <Text style={styles.statusDescription}>
-            Connected to MuSyX isolated Python service in <Text style={styles.monoText}>tools/downloader/</Text>. Zero dependency collisions.
+            Connected to MuSyX isolated Python service in <Text style={styles.monoText}>tools/musyx-dl/</Text>. Zero dependency collisions.
           </Text>
         </View>
 

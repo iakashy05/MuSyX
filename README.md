@@ -50,7 +50,7 @@ MusicPlayer/
 │   └── node_modules/                  # The ONLY node_modules in workspace
 │
 ├── tools/
-│   └── downloader/                    # 🐍 Python FastAPI Backend (Python environment only)
+│   └── musyx-dl/                      # 🐍 Python FastAPI Backend (Python environment only)
 │       ├── templates/                 # Web UI template (index.html)
 │       ├── downloader.py              # yt-dlp & metadata engine
 │       ├── spotify_client.py          # Spotify playlist parser

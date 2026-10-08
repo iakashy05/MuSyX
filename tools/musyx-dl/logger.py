@@ -9,7 +9,7 @@ os.makedirs(LOGS_DIR, exist_ok=True)
 ERROR_LOG_PATH = os.path.join(LOGS_DIR, "error.log")
 
 # Configure logger
-logger = logging.getLogger("spotify_downloader")
+logger = logging.getLogger("musyx_dl")
 logger.setLevel(logging.WARNING)
 
 # File handler for error logs (1MB max size, keeping 5 backup files)

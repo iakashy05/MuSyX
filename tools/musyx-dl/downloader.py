@@ -3,43 +3,32 @@ import re
 import shutil
 import requests
 import yt_dlp
+import unicodedata
 from typing import Dict, Any, Callable, Optional
 from mutagen.mp4 import MP4, MP4Cover
 from logger import log_exception
 
-import unicodedata
-
 try:
     import static_ffmpeg
     static_ffmpeg.add_paths()
-except Exception as e:
-    log_exception("static_ffmpeg path load notice", e)
+except Exception:
+    pass
 
 
 class YtdlQuietLogger:
-    def debug(self, msg):
-        pass
-    def info(self, msg):
-        pass
-    def warning(self, msg):
-        pass
-    def error(self, msg):
-        log_exception(f"yt-dlp error: {msg}")
+    def debug(self, msg): pass
+    def info(self, msg): pass
+    def warning(self, msg): pass
+    def error(self, msg): log_exception(f"yt-dlp error: {msg}")
 
 
 def sanitize_filename(name: str, max_len: int = 100) -> str:
     """Sanitizes strings for safe filesystem usage across Windows, macOS, Linux."""
     if not name:
         return "Unknown"
-    # Normalize unicode (NFKC normalizes non-breaking spaces \xa0, full-width chars, etc.)
     name = unicodedata.normalize("NFKC", str(name))
-    # Replace illegal filesystem characters: \ / * ? : " < > |
     name = re.sub(r'[\\/*?:"<>|]', "", name)
-    # Collapse whitespace
-    name = re.sub(r'\s+', " ", name)
-    # Strip whitespace and trailing periods (illegal in Win32)
-    name = name.strip(" .")
-    # Windows reserved device names
+    name = re.sub(r'\s+', " ", name).strip(" .")
     reserved = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
     if name.upper() in reserved:
         name = f"{name}_"
@@ -52,10 +41,6 @@ class YouTubeDownloader:
     def __init__(self, download_dir: str = "downloads"):
         self.download_dir = download_dir
         os.makedirs(self.download_dir, exist_ok=True)
-        try:
-            static_ffmpeg.add_paths()
-        except Exception:
-            pass
 
     def download_track(
         self,
@@ -65,37 +50,50 @@ class YouTubeDownloader:
     ) -> Dict[str, Any]:
         artist = sanitize_filename(track_info.get("artist", "Unknown Artist"), max_len=60)
         title = sanitize_filename(track_info.get("title", "Unknown Title"), max_len=80)
-        album = track_info.get("album", "Spotify Download")
+        album = track_info.get("album", "MuSyX Download")
         cover_art_url = track_info.get("cover_art")
         track_id = track_info.get("id", "track")
 
-        # Destination directory (Subfolder if playlist folder_name is provided)
-        target_dir = self.download_dir
-        if folder_name:
-            clean_folder = sanitize_filename(folder_name, max_len=60)
-            target_dir = os.path.join(self.download_dir, clean_folder)
-            os.makedirs(target_dir, exist_ok=True)
+        target_dir = os.path.join(self.download_dir, sanitize_filename(folder_name, max_len=60)) if folder_name else self.download_dir
+        os.makedirs(target_dir, exist_ok=True)
 
-        # If direct video_id is present (from YouTube Music search), download directly by URL
         video_id = track_info.get("video_id") or track_info.get("videoId")
-        if video_id:
-            query = f"https://www.youtube.com/watch?v={video_id}"
-        else:
-            query = f"ytsearch1:{artist} - {title} audio"
+        duration_ms = track_info.get("duration_ms")
+        is_direct_yt = track_info.get("source") in ("youtube", "youtube_music") or (bool(video_id) and len(str(video_id)) == 11)
 
-        # If album is missing or generic "Single", attempt YouTube Music enrichment
-        if not album or album.strip().lower() in ("single", "spotify download", "unknown album", "unknown"):
+        # Attempt YouTube Music enrichment using title, artist, and duration matching for tracks
+        if not is_direct_yt and (not video_id or not album or album.strip().lower() in ("single", "musyx download", "unknown album", "unknown")):
             try:
                 from ytmusic_client import enrich_track_metadata
-                enriched = enrich_track_metadata(title, artist)
-                if enriched and enriched.get("album"):
-                    album = enriched["album"]
-                    if not cover_art_url and enriched.get("cover_art"):
-                        cover_art_url = enriched["cover_art"]
+                enriched = enrich_track_metadata(title, artist, duration_ms)
+                if enriched:
+                    video_id = video_id or enriched.get("video_id")
+                    album = enriched.get("album") or album
+                    cover_art_url = cover_art_url or enriched.get("cover_art")
             except Exception:
                 pass
-        
-        # User requested filename format: songName - artistsName
+
+        # If direct video_id was not resolved by InnerTube, use ytsearch5 with duration scoring
+        if not video_id:
+            try:
+                target_sec = round(duration_ms / 1000) if duration_ms else None
+                with yt_dlp.YoutubeDL({"extract_flat": True, "quiet": True, "no_warnings": True}) as flat_ydl:
+                    info = flat_ydl.extract_info(f"ytsearch5:{artist} - {title} audio", download=False)
+                    entries = info.get("entries", []) if isinstance(info, dict) else []
+                    if entries:
+                        if target_sec:
+                            chosen = min(
+                                (e for e in entries if e.get("duration")),
+                                key=lambda e: abs(e["duration"] - target_sec),
+                                default=entries[0]
+                            )
+                        else:
+                            chosen = entries[0]
+                        video_id = chosen.get("id")
+            except Exception as search_err:
+                log_exception(f"ytsearch5 duration fallback notice for {title}", search_err)
+
+        query = f"https://www.youtube.com/watch?v={video_id}" if video_id else f"ytsearch1:{artist} - {title} audio"
         clean_filename = sanitize_filename(f"{title} - {artist}", max_len=120)
         output_template = os.path.join(target_dir, f"{clean_filename}.%(ext)s")
         final_m4a_path = os.path.join(target_dir, f"{clean_filename}.m4a")
@@ -118,15 +116,12 @@ class YouTubeDownloader:
                 total_bytes = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
                 downloaded_bytes = d.get("downloaded_bytes") or 0
                 percent = (downloaded_bytes / total_bytes * 100) if total_bytes > 0 else 0
-                speed = d.get("speed") or 0
-                eta = d.get("eta") or 0
-                
                 progress_callback({
                     "track_id": track_id,
                     "status": "downloading",
                     "percentage": round(percent, 1),
-                    "speed": speed,
-                    "eta": eta
+                    "speed": d.get("speed") or 0,
+                    "eta": d.get("eta") or 0
                 })
             elif progress_callback and d.get("status") == "finished":
                 progress_callback({
@@ -185,20 +180,15 @@ class YouTubeDownloader:
             log_exception(f"yt-dlp download failed for {title} - {artist}", dl_err)
             raise dl_err
 
-        # Resolve the actual on-disk file
+        # Resolve actual on-disk file
         actual_path = downloaded_filepath if (downloaded_filepath and os.path.exists(downloaded_filepath)) else None
-
         if not actual_path:
-            if os.path.exists(final_m4a_path):
-                actual_path = final_m4a_path
-            else:
-                for ext in [".m4a", ".mp4", ".webm", ".opus", ".mp3"]:
-                    check_p = os.path.join(target_dir, f"{clean_filename}{ext}")
-                    if os.path.exists(check_p):
-                        actual_path = check_p
-                        break
+            candidates = [final_m4a_path] + [os.path.join(target_dir, f"{clean_filename}{ext}") for ext in [".m4a", ".mp4", ".webm", ".opus", ".mp3"]]
+            for cand in candidates:
+                if os.path.exists(cand):
+                    actual_path = cand
+                    break
 
-        # Fallback: scan target_dir for matching file
         if not actual_path and os.path.exists(target_dir):
             for fname in os.listdir(target_dir):
                 if fname.lower().endswith((".m4a", ".mp4", ".webm", ".opus", ".mp3")):
@@ -242,36 +232,27 @@ class YouTubeDownloader:
             audio = MP4(file_path)
             audio["\xa9nam"] = title
             audio["\xa9ART"] = artist
-            # Use specific album name, or track title if generic/single, so mobile players don't merge them into one album art cache
-            effective_album = album if (album and album.strip() and album.strip().lower() not in ("single", "spotify download", "unknown album", "unknown")) else title
+            effective_album = album if (album and album.strip() and album.strip().lower() not in ("single", "musyx download", "unknown album", "unknown")) else title
             audio["\xa9alb"] = effective_album
             audio["aART"] = artist
 
-            # Resolve individual high-res track cover art from Spotify
-            resolved_cover_url = None
-            if track_id:
+            resolved_cover_url = cover_art_url.replace("1e02", "b273") if cover_art_url else None
+            if not resolved_cover_url and track_id and len(str(track_id)) == 22:
                 try:
-                    o_url = f"https://open.spotify.com/oembed?url=https://open.spotify.com/track/{track_id}"
-                    o_resp = requests.get(o_url, timeout=5)
+                    o_resp = requests.get(f"https://open.spotify.com/oembed?url=https://open.spotify.com/track/{track_id}", timeout=5)
                     if o_resp.status_code == 200:
                         thumb = o_resp.json().get("thumbnail_url")
                         if thumb:
                             resolved_cover_url = thumb.replace("1e02", "b273")
-                except Exception as thumb_err:
-                    log_exception(f"oEmbed thumbnail fetch notice for {track_id}", thumb_err)
-
-            if not resolved_cover_url and cover_art_url:
-                resolved_cover_url = cover_art_url.replace("1e02", "b273")
+                except Exception:
+                    pass
 
             if resolved_cover_url:
                 try:
                     img_resp = requests.get(resolved_cover_url, timeout=10)
                     if img_resp.status_code == 200:
-                        img_data = img_resp.content
-                        image_fmt = MP4Cover.FORMAT_JPEG
-                        if resolved_cover_url.lower().endswith(".png"):
-                            image_fmt = MP4Cover.FORMAT_PNG
-                        audio["covr"] = [MP4Cover(img_data, imageformat=image_fmt)]
+                        image_fmt = MP4Cover.FORMAT_PNG if resolved_cover_url.lower().endswith(".png") else MP4Cover.FORMAT_JPEG
+                        audio["covr"] = [MP4Cover(img_resp.content, imageformat=image_fmt)]
                 except Exception as img_err:
                     log_exception(f"Cover image fetch failed for {title}", img_err)
 

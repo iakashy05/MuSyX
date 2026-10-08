@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Music Downloader</title>
+  <title>MuSyX Downloader</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -582,19 +582,8 @@
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
-    }
-    .album-pill {
-      background: rgba(6, 182, 212, 0.12);
-      color: #38bdf8;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-weight: 600;
-      max-width: 220px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+
+
 
     @media (max-width: 600px) {
       .collection-header {
@@ -617,7 +606,7 @@
       <div class="brand">
         <div class="logo-badge">♬</div>
         <div>
-          <h1>Music Downloader</h1>
+          <h1>MuSyX Downloader</h1>
         </div>
       </div>
       <div class="nav-tabs">
@@ -910,7 +899,6 @@
             <div class="search-title" title="${r.title}">${r.title}</div>
             <div class="search-sub">
               <span title="${r.artist}">${r.artist}</span>
-              ${r.album ? `<span class="album-pill" title="${r.album}">${r.album}</span>` : ''}
               <span>•</span>
               <span>${r.duration || '0:00'}</span>
             </div>

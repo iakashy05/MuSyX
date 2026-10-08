@@ -20,6 +20,9 @@ __pycache__/
 tools/downloader/.venv/
 tools/downloader/venv/
 tools/downloader/logs/
+tools/musyx-dl/.venv/
+tools/musyx-dl/venv/
+tools/musyx-dl/logs/
 
 # Downloaded Media Files (ignore audio, track directory)
 downloads/*

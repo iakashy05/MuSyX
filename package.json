@@ -6,7 +6,8 @@
     "start": "npm --prefix app start",
     "android": "npm --prefix app run android",
     "web": "npm --prefix app run web",
-    "downloader": "python tools/downloader/main.py",
+    "downloader": "python tools/musyx-dl/main.py",
+    "musyx-dl": "python tools/musyx-dl/main.py",
     "dev": "npm --prefix app start"
   }
 }
