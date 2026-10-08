@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Pressable,
+  Image,
 } from 'react-native';
 import { RotateCw } from 'lucide-react-native';
 import { useAudioLibrary } from '@/hooks';
@@ -98,8 +99,13 @@ export function LibraryScreen({
     if (loading && !refreshing) {
       return (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text style={styles.loadingText}>Scanning device for audio files...</Text>
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.loadingLogo}
+            resizeMode="contain"
+          />
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+          <Text style={styles.loadingText}>Loading library...</Text>
         </View>
       );
     }
@@ -274,6 +280,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 16,
+  },
+  loadingLogo: {
+    width: 140,
+    height: 35,
+    marginBottom: 8,
   },
   loadingText: {
     color: theme.colors.textSecondary,

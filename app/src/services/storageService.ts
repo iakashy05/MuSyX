@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   SESSION: '@musyx_playback_session',
   RECENTLY_PLAYED: '@musyx_recently_played_tracks',
   SETTINGS: '@musyx_user_settings',
+  LIBRARY_TRACKS: '@musyx_cached_library_tracks',
 } as const;
 
 export class StorageService {
@@ -108,6 +109,16 @@ export class StorageService {
 
   async savePlaylists(playlists: Playlist[]): Promise<void> {
     return this.setItem<Playlist[]>(STORAGE_KEYS.PLAYLISTS, playlists);
+  }
+
+  // --- Cached Library Tracks Persistence ---
+
+  async getCachedTracks(): Promise<Track[]> {
+    return this.getItem<Track[]>(STORAGE_KEYS.LIBRARY_TRACKS, []);
+  }
+
+  async saveCachedTracks(tracks: Track[]): Promise<void> {
+    return this.setItem<Track[]>(STORAGE_KEYS.LIBRARY_TRACKS, tracks);
   }
 }
 

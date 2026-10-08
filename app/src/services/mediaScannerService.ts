@@ -162,7 +162,7 @@ export async function scanAudioFiles(options?: {
     while (hasNextPage && tracks.length < 3000) {
       const page = await MediaLibrary.getAssetsAsync({
         mediaType: 'audio',
-        first: 200,
+        first: 500,
         after: endCursor,
         sortBy: [[MediaLibrary.SortBy.creationTime, false]],
       });

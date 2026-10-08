@@ -6,6 +6,7 @@ import {
   requestAudioPermissions,
   scanAudioFiles,
   PermissionStatusResult,
+  storageService,
 } from '@/services';
 
 export interface UseAudioLibraryReturn {
@@ -50,6 +51,8 @@ export function useAudioLibraryInternal(): UseAudioLibraryReturn {
       const result = await scanAudioFiles({ minDurationSeconds: 15 });
       setTracks(result.tracks);
       setScanStats({ count: result.count, durationMs: result.scanDurationMs });
+      // Persist to cache for instant sub-10ms startup next time
+      await storageService.saveCachedTracks(result.tracks);
     } catch (err: any) {
       console.error('Scan failed:', err);
       setError(err?.message || 'Failed to scan audio files on this device.');
@@ -95,18 +98,33 @@ export function useAudioLibraryInternal(): UseAudioLibraryReturn {
     setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
   }, []);
 
-  // Initial permission check on mount
+  // Instant cache load & initial permission check on mount
   useEffect(() => {
     let isMounted = true;
 
     async function init() {
+      // 1. Instant cache load so UI renders in < 10ms with zero loading delay
+      let hasCachedData = false;
+      try {
+        const cached = await storageService.getCachedTracks();
+        if (isMounted && cached.length > 0) {
+          setTracks(cached);
+          setLoading(false);
+          hasCachedData = true;
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+
+      // 2. Check permissions and run silent background scan if cached, or initial scan if fresh
       try {
         const perm = await checkAudioPermissions();
         if (!isMounted) return;
         setPermissionStatus(perm);
 
         if (perm.granted) {
-          await performScan();
+          // If we already loaded cache, scan silently in background without blocking UI
+          await performScan(hasCachedData);
         } else {
           setLoading(false);
         }
