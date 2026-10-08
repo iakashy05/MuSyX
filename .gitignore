@@ -7,7 +7,6 @@ package-lock.json
 # Mobile App & Expo Artifacts
 app/.expo/
 app/.expo-shared/
-app/android/
 app/ios/
 app/web-build/
 

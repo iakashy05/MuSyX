@@ -6,3 +6,4 @@ export * from './FavoritesScreen';
 export * from './PlaylistsScreen';
 export * from './SettingsScreen';
 export * from './PlayerModal';
+export * from './FoldersScreen';

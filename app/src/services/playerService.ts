@@ -114,12 +114,22 @@ class ExpoAudioDriver implements AudioDriver {
       // cannot declare custom foreground media services.
       if (!isExpoGo) {
         try {
+          // expo-audio's native layer parses artworkUrl as a java.net.URL, which only supports
+          // http, https, and file protocols. Android MediaStore content:// URIs will throw
+          // java.net.MalformedURLException: unknown protocol: content.
+          const isUrlSupported =
+            track.artworkUri &&
+            (track.artworkUri.startsWith('http://') ||
+              track.artworkUri.startsWith('https://') ||
+              track.artworkUri.startsWith('file://'));
+
           this.player.setActiveForLockScreen(
             true,
             {
               title: track.title,
               artist: track.artist,
               albumTitle: track.album || 'MuSyX',
+              artworkUrl: isUrlSupported ? track.artworkUri : undefined,
             },
             {
               showSeekForward: true,

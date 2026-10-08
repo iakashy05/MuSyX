@@ -1,7 +1,8 @@
-import React, { memo } from 'react';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import React, { memo, useState, useEffect } from 'react';
+import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
 import { Music, Play, Heart } from 'lucide-react-native';
 import { useFavorites } from '@/hooks';
+import { artworkService } from '@/services';
 import { Track } from '@/types';
 import { formatDuration } from '@/utils';
 import { theme } from '@/theme';
@@ -18,8 +19,36 @@ export const TrackListItem = memo(function TrackListItem({
   onPress,
 }: TrackListItemProps) {
   const { isFavorite, toggleFavorite } = useFavorites();
+  const [artworkUri, setArtworkUri] = useState<string | null>(track.artworkUri || null);
+  const [imgError, setImgError] = useState(false);
   const isFav = isFavorite(track.id);
   const ext = track.extension ? track.extension.toUpperCase() : 'AUDIO';
+
+  useEffect(() => {
+    setImgError(false);
+    setArtworkUri(track.artworkUri || null);
+
+    if (track.artworkUri) {
+      return;
+    }
+
+    let isMounted = true;
+    if (artworkService.isAvailable() && track.uri) {
+      artworkService.getArtwork(track.uri).then((art) => {
+        if (isMounted) {
+          setArtworkUri(art || null);
+          if (art) {
+            track.artworkUri = art;
+          }
+        }
+      });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [track.id, track.uri, track.artworkUri]);
+
+  const showArtwork = !!artworkUri && !imgError;
 
   return (
     <Pressable
@@ -32,8 +61,22 @@ export const TrackListItem = memo(function TrackListItem({
       accessibilityRole="button"
       accessibilityLabel={`Play ${track.title} by ${track.artist}`}
     >
-      <View style={[styles.artworkPlaceholder, isPlaying && styles.artworkPlaying]}>
-        {isPlaying ? (
+      <View style={[styles.artworkContainer, isPlaying && !showArtwork && styles.artworkPlaying]}>
+        {showArtwork && artworkUri ? (
+          <>
+            <Image
+              source={{ uri: artworkUri }}
+              style={styles.artworkImage}
+              resizeMode="cover"
+              onError={() => setImgError(true)}
+            />
+            {isPlaying && (
+              <View style={styles.artworkPlayingOverlay}>
+                <Play size={16} color="#ffffff" fill="#ffffff" />
+              </View>
+            )}
+          </>
+        ) : isPlaying ? (
           <Play size={18} color="#000000" fill="#000000" />
         ) : (
           <Music size={20} color={theme.colors.textSecondary} />
@@ -94,7 +137,7 @@ const styles = StyleSheet.create({
   playingContainer: {
     backgroundColor: theme.colors.primaryMuted,
   },
-  artworkPlaceholder: {
+  artworkContainer: {
     width: 46,
     height: 46,
     borderRadius: theme.borderRadius.md,
@@ -104,6 +147,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
+    overflow: 'hidden',
+  },
+  artworkImage: {
+    width: '100%',
+    height: '100%',
+  },
+  artworkPlayingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   artworkPlaying: {
     backgroundColor: theme.colors.primary,

@@ -81,6 +81,8 @@ export function useAudioLibraryInternal(): UseAudioLibraryReturn {
   }, [performScan]);
 
   const rescan = useCallback(async () => {
+    // Invalidate stale cache so rescan is 100% fresh from physical storage
+    await storageService.saveCachedTracks([]);
     await performScan(true);
   }, [performScan]);
 
@@ -110,7 +112,7 @@ export function useAudioLibraryInternal(): UseAudioLibraryReturn {
         if (isMounted && cached.length > 0) {
           setTracks(cached);
           setLoading(false);
-          hasCachedData = true;
+          hasCachedData = !!cached[0]?.folder && cached.some((t) => !!t.artworkUri);
         }
       } catch {
         // Non-blocking fallback

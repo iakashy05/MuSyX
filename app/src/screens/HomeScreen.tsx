@@ -6,6 +6,7 @@ import {
   ScrollView,
   Pressable,
   Dimensions,
+  Image,
 } from 'react-native';
 import {
   Play,
@@ -117,7 +118,15 @@ export function HomeScreen({
             accessibilityLabel="Resume now playing track"
           >
             <View style={styles.heroArtwork}>
-              <Disc size={36} color={theme.colors.primary} />
+              {currentTrack.artworkUri ? (
+                <Image
+                  source={{ uri: currentTrack.artworkUri }}
+                  style={styles.heroArtworkImg}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Disc size={36} color={theme.colors.primary} />
+              )}
             </View>
 
             <View style={styles.heroMeta}>
@@ -332,6 +341,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+    overflow: 'hidden',
+  },
+  heroArtworkImg: {
+    width: '100%',
+    height: '100%',
   },
   heroMeta: {
     flex: 1,

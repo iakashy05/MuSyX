@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
-import { Music, Heart, ListMusic } from 'lucide-react-native';
+import { Music, Heart, ListMusic, Folder } from 'lucide-react-native';
 import { theme } from '@/theme';
 
-export type LibrarySubTab = 'tracks' | 'favorites' | 'playlists';
+export type LibrarySubTab = 'tracks' | 'favorites' | 'playlists' | 'folders';
 
 interface SubTabConfig {
   id: LibrarySubTab;
@@ -18,6 +18,7 @@ interface LibrarySubTabsProps {
   tracksCount: number;
   favoritesCount: number;
   playlistsCount: number;
+  foldersCount?: number;
 }
 
 export function LibrarySubTabs({
@@ -26,11 +27,13 @@ export function LibrarySubTabs({
   tracksCount,
   favoritesCount,
   playlistsCount,
+  foldersCount = 0,
 }: LibrarySubTabsProps) {
   const tabs: SubTabConfig[] = [
     { id: 'tracks', label: 'Tracks', icon: Music, count: tracksCount },
     { id: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
     { id: 'playlists', label: 'Playlists', icon: ListMusic, count: playlistsCount },
+    { id: 'folders', label: 'Folders', icon: Folder, count: foldersCount },
   ];
 
   return (

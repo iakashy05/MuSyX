@@ -1,7 +1,8 @@
-import React from 'react';
-import { StyleSheet, View, Text, Pressable } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, View, Text, Pressable, Image } from 'react-native';
 import { Play, Pause, SkipForward, Music, Heart } from 'lucide-react-native';
 import { usePlayer, useFavorites } from '@/hooks';
+import { artworkService } from '@/services';
 import { theme } from '@/theme';
 
 export function MiniPlayer() {
@@ -16,6 +17,32 @@ export function MiniPlayer() {
   } = usePlayer();
 
   const { isFavorite, toggleFavorite } = useFavorites();
+  const [imgError, setImgError] = useState(false);
+  const [miniArtwork, setMiniArtwork] = useState<string | null>(currentTrack?.artworkUri || null);
+
+  useEffect(() => {
+    setImgError(false);
+    setMiniArtwork(currentTrack?.artworkUri || null);
+
+    if (currentTrack?.artworkUri) {
+      return;
+    }
+
+    let isMounted = true;
+    if (artworkService.isAvailable() && currentTrack?.uri) {
+      artworkService.getArtwork(currentTrack.uri).then((art) => {
+        if (isMounted) {
+          setMiniArtwork(art || null);
+          if (art && currentTrack) {
+            currentTrack.artworkUri = art;
+          }
+        }
+      });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [currentTrack?.id, currentTrack?.artworkUri, currentTrack?.uri]);
 
   if (!currentTrack) {
     return null;
@@ -24,6 +51,7 @@ export function MiniPlayer() {
   const isFav = isFavorite(currentTrack.id);
   const progressPercent =
     duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  const showArtwork = !!miniArtwork && !imgError;
 
   return (
     <View style={styles.outerContainer}>
@@ -39,9 +67,18 @@ export function MiniPlayer() {
         </View>
 
         <View style={styles.contentRow}>
-          {/* Artwork Thumbnail Placeholder */}
+          {/* Artwork Thumbnail */}
           <View style={styles.artworkContainer}>
-            <Music size={20} color={theme.colors.primary} />
+            {showArtwork && miniArtwork ? (
+              <Image
+                source={{ uri: miniArtwork }}
+                style={styles.artworkImage}
+                resizeMode="cover"
+                onError={() => setImgError(true)}
+              />
+            ) : (
+              <Music size={20} color={theme.colors.primary} />
+            )}
           </View>
 
           {/* Track Metadata */}
@@ -155,6 +192,11 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  artworkImage: {
+    width: '100%',
+    height: '100%',
   },
   metaContainer: {
     flex: 1,

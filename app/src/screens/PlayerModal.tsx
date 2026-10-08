@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -8,6 +8,7 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   Dimensions,
+  Image,
 } from 'react-native';
 import {
   ChevronDown,
@@ -22,6 +23,7 @@ import {
   Heart,
 } from 'lucide-react-native';
 import { usePlayer, useFavorites } from '@/hooks';
+import { artworkService } from '@/services';
 import { Slider } from '@/components/ui';
 import { formatDuration } from '@/utils';
 import { theme } from '@/theme';
@@ -53,10 +55,38 @@ export function PlayerModal() {
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
+  const [imgError, setImgError] = useState(false);
+  const [modalArtwork, setModalArtwork] = useState<string | null>(currentTrack?.artworkUri || null);
+
+  useEffect(() => {
+    setImgError(false);
+    setModalArtwork(currentTrack?.artworkUri || null);
+
+    if (currentTrack?.artworkUri) {
+      return;
+    }
+
+    let isMounted = true;
+    if (artworkService.isAvailable() && currentTrack?.uri) {
+      artworkService.getArtwork(currentTrack.uri).then((art) => {
+        if (isMounted) {
+          setModalArtwork(art || null);
+          if (art && currentTrack) {
+            currentTrack.artworkUri = art;
+          }
+        }
+      });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [currentTrack?.id, currentTrack?.artworkUri, currentTrack?.uri]);
 
   if (!currentTrack) {
     return null;
   }
+
+  const showArtwork = !!modalArtwork && !imgError;
 
   const isFav = isFavorite(currentTrack.id);
   const effectiveDuration = duration > 0 ? duration : currentTrack.duration || 0;
@@ -103,17 +133,26 @@ export function PlayerModal() {
           <View style={styles.headerRightPlaceholder} />
         </View>
 
-        {/* Center Artwork Vinyl Card */}
+        {/* Center Artwork Card */}
         <View style={styles.artworkSection}>
           <View style={[styles.artworkCard, { width: ARTWORK_SIZE, height: ARTWORK_SIZE }]}>
-            {/* Vinyl aesthetic rings */}
-            <View style={styles.vinylRingOuter}>
-              <View style={styles.vinylRingInner}>
-                <View style={styles.artworkCenterIcon}>
-                  <Music size={64} color={theme.colors.primary} />
+            {showArtwork && modalArtwork ? (
+              <Image
+                source={{ uri: modalArtwork }}
+                style={styles.fullArtworkImage}
+                resizeMode="cover"
+                onError={() => setImgError(true)}
+              />
+            ) : (
+              /* Vinyl aesthetic rings fallback */
+              <View style={styles.vinylRingOuter}>
+                <View style={styles.vinylRingInner}>
+                  <View style={styles.artworkCenterIcon}>
+                    <Music size={64} color={theme.colors.primary} />
+                  </View>
                 </View>
               </View>
-            </View>
+            )}
           </View>
         </View>
 
@@ -307,6 +346,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.5,
     shadowRadius: 18,
     elevation: 16,
+    overflow: 'hidden',
+  },
+  fullArtworkImage: {
+    width: '100%',
+    height: '100%',
   },
   vinylRingOuter: {
     width: '85%',

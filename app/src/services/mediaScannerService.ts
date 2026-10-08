@@ -3,6 +3,7 @@ import { PermissionStatus } from 'expo';
 import { Platform } from 'react-native';
 import { Track } from '@/types';
 import { parseTrackName } from '@/utils';
+import { artworkService } from './artworkService';
 
 export interface ScanResult {
   tracks: Track[];
@@ -25,6 +26,8 @@ const MOCK_TRACKS: Track[] = [
     title: 'Midnight City',
     artist: 'M83',
     album: 'Hurry Up, We\'re Dreaming',
+    folder: 'Music',
+    artworkUri: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300&q=80',
     duration: 243,
     extension: 'm4a',
     creationTime: Date.now() - 86400000 * 2,
@@ -38,6 +41,8 @@ const MOCK_TRACKS: Track[] = [
     title: 'Starboy',
     artist: 'The Weeknd',
     album: 'Starboy',
+    folder: 'Download',
+    artworkUri: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300&q=80',
     duration: 230,
     extension: 'm4a',
     creationTime: Date.now() - 86400000 * 5,
@@ -51,6 +56,8 @@ const MOCK_TRACKS: Track[] = [
     title: 'Get Lucky',
     artist: 'Daft Punk',
     album: 'Random Access Memories',
+    folder: 'Music',
+    artworkUri: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=300&q=80',
     duration: 248,
     extension: 'mp3',
     creationTime: Date.now() - 86400000 * 10,
@@ -64,6 +71,8 @@ const MOCK_TRACKS: Track[] = [
     title: 'Blinding Lights',
     artist: 'The Weeknd',
     album: 'After Hours',
+    folder: 'Download',
+    artworkUri: 'https://images.unsplash.com/photo-1487180144351-b8472da7d491?w=300&q=80',
     duration: 200,
     extension: 'm4a',
     creationTime: Date.now() - 86400000 * 15,
@@ -177,12 +186,27 @@ export async function scanAudioFiles(options?: {
         }
 
         const parsed = parseTrackName(asset.filename);
+
+        // Extract folder name from uri (e.g. file:///storage/emulated/0/Download/song.mp3 -> Download)
+        let folderName = 'Music';
+        try {
+          const rawUri = decodeURIComponent(asset.uri || '');
+          const clean = rawUri.replace(/^file:\/\//, '').replace(/\/[^/]+$/, '');
+          const parts = clean.split('/').filter(Boolean);
+          if (parts.length > 0) {
+            folderName = parts[parts.length - 1];
+          }
+        } catch {}
+
         tracks.push({
           id: asset.id,
           uri: asset.uri,
           filename: asset.filename,
           title: parsed.title,
           artist: parsed.artist,
+          albumId: (asset as any).albumId ? String((asset as any).albumId) : undefined,
+          artworkUri: undefined,
+          folder: folderName,
           duration: rawDurationSec,
           creationTime: asset.creationTime,
           modificationTime: asset.modificationTime,
@@ -193,14 +217,33 @@ export async function scanAudioFiles(options?: {
       hasNextPage = page.hasNextPage;
       endCursor = page.endCursor;
     }
+
+    // Validate physical existence and extract real embedded artwork via native MuSyXArtwork
+    let validTracks = tracks;
+    if (artworkService.isAvailable() && tracks.length > 0) {
+      try {
+        const uris = tracks.map((t) => t.uri);
+        const { validUris, artworks } = await artworkService.scanAndValidateTracks(uris);
+        const validSet = new Set(validUris);
+
+        validTracks = tracks.filter((t) => validSet.has(t.uri));
+        for (const track of validTracks) {
+          if (artworks[track.uri]) {
+            track.artworkUri = artworks[track.uri];
+          }
+        }
+      } catch (artErr) {
+        console.warn('[MuSyX Scanner] Artwork/file validation warning:', artErr);
+      }
+    }
+
+    return {
+      tracks: validTracks,
+      count: validTracks.length,
+      scanDurationMs: Date.now() - startTime,
+    };
   } catch (err) {
     console.error('getAssetsAsync scan failed:', err);
     throw err;
   }
-
-  return {
-    tracks,
-    count: tracks.length,
-    scanDurationMs: Date.now() - startTime,
-  };
 }
