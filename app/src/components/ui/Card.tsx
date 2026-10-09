@@ -1,10 +1,52 @@
 import React from 'react';
-import { StyleSheet, View, Text, ViewProps, TextProps } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  ViewProps,
+  TextProps,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
 import { theme } from '@/theme';
 
-export function Card({ style, children, ...props }: ViewProps) {
+export type CardVariant = 'default' | 'elevated' | 'subtle';
+
+export interface CardProps extends ViewProps {
+  variant?: CardVariant;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+}
+
+export function Card({
+  variant = 'default',
+  onPress,
+  style,
+  children,
+  ...props
+}: CardProps) {
+  if (onPress) {
+    return (
+      <Pressable
+        style={({ pressed }) => [
+          styles.card,
+          styles[variant],
+          pressed && styles.cardPressed,
+          style,
+        ]}
+        onPress={onPress}
+        accessibilityRole="button"
+        {...props}
+      >
+        {children}
+      </Pressable>
+    );
+  }
+
   return (
-    <View style={[styles.card, style]} {...props}>
+    <View style={[styles.card, styles[variant], style]} {...props}>
       {children}
     </View>
   );
@@ -52,19 +94,33 @@ export function CardFooter({ style, children, ...props }: ViewProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surfaceElevated,
     borderColor: theme.colors.border,
     borderWidth: 1,
     borderRadius: theme.borderRadius.lg,
     overflow: 'hidden',
   },
+  default: {
+    backgroundColor: theme.colors.surfaceElevated,
+  },
+  elevated: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderColor: theme.colors.borderLight,
+  },
+  subtle: {
+    backgroundColor: theme.colors.surfaceSubtle,
+  },
+  cardPressed: {
+    backgroundColor: theme.colors.surfaceSubtle,
+    transform: [{ scale: 0.99 }],
+  },
   header: {
-    padding: 20,
+    padding: 16,
     gap: 4,
   },
   title: {
     color: theme.colors.textPrimary,
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
@@ -74,13 +130,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   content: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
   },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 20,
+    padding: 16,
     paddingTop: 0,
   },
 });

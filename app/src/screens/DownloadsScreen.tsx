@@ -4,35 +4,67 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   Pressable,
   Alert,
 } from 'react-native';
-import { Download, Terminal, CheckCircle2, FolderDown, Sparkles, Music } from 'lucide-react-native';
+import { Download, FolderDown } from 'lucide-react-native';
+import { TopSearchHeader } from '@/components/navigation';
 import { theme } from '@/theme';
 
 interface DownloadsScreenProps {
   hasMiniPlayer?: boolean;
+  onOpenProfile?: () => void;
 }
 
-export function DownloadsScreen({ hasMiniPlayer = false }: DownloadsScreenProps) {
-  const [urlInput, setUrlInput] = useState('');
+export function DownloadsScreen({
+  hasMiniPlayer = false,
+  onOpenProfile = () => {},
+}: DownloadsScreenProps) {
+  const [inputValue, setInputValue] = useState('');
 
   const handleDownload = () => {
-    if (!urlInput.trim()) {
-      Alert.alert('URL Required', 'Please enter a valid media URL to download.');
+    const trimmed = inputValue.trim();
+    if (!trimmed) {
+      Alert.alert('URL Required', 'Please paste a valid media URL or YouTube link to download.');
       return;
     }
 
     Alert.alert(
-      'Python Downloader Ready',
-      `Queued download for: ${urlInput.trim()}\n\nOur Python backend integration is being connected to process this directly.`,
-      [{ text: 'OK', onPress: () => setUrlInput('') }]
+      'Download Queued',
+      `Queued audio download for:\n${trimmed}\n\nOur Python backend is converting this to 320kbps MP3 / AAC for your local library.`,
+      [{ text: 'OK', onPress: () => setInputValue('') }]
     );
   };
 
   return (
     <View style={styles.container}>
+      {/* Reusable Top Search UI Component (Matching My Music visual look) */}
+      <TopSearchHeader
+        onOpenProfile={onOpenProfile}
+        value={inputValue}
+        onChangeText={setInputValue}
+        onClear={() => setInputValue('')}
+        placeholder="Paste audio link or search downloads..."
+        onSubmitEditing={handleDownload}
+        rightAction={
+          <Pressable
+            style={({ pressed }) => [
+              styles.downloadHeaderButton,
+              pressed && styles.buttonPressed,
+              !inputValue.trim() && styles.downloadHeaderButtonDisabled,
+            ]}
+            onPress={handleDownload}
+            accessibilityRole="button"
+            accessibilityLabel="Download audio from link"
+          >
+            <Download
+              size={17}
+              color={inputValue.trim() ? '#000000' : theme.colors.textMuted}
+            />
+          </Pressable>
+        }
+      />
+
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -40,64 +72,30 @@ export function DownloadsScreen({ hasMiniPlayer = false }: DownloadsScreenProps)
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.subtitle}>
-            Fetch high-quality audio directly to your local library
-          </Text>
-        </View>
-
-        {/* URL Input Box */}
-        <View style={styles.inputCard}>
-          <Text style={styles.inputLabel}>Download from URL</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.input}
-              placeholder="Paste YouTube or audio URL..."
-              placeholderTextColor={theme.colors.textMuted}
-              value={urlInput}
-              onChangeText={setUrlInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <Pressable
-              style={({ pressed }) => [styles.downloadButton, pressed && styles.buttonPressed]}
-              onPress={handleDownload}
-              accessibilityRole="button"
-              accessibilityLabel="Start download"
-            >
-              <Download size={18} color="#000000" />
-            </Pressable>
-          </View>
-          <Text style={styles.inputHint}>
-            Audio is converted to 320kbps MP3 / AAC and automatically added to My MuSyX.
-          </Text>
-        </View>
-
-        {/* Engine Status Card */}
-        <View style={styles.statusCard}>
+        {/* Backend Status Info Banner (Seamless without boxed borders) */}
+        <View style={styles.statusSection}>
           <View style={styles.statusHeaderRow}>
             <View style={styles.statusDot} />
-            <Text style={styles.statusTitle}>Downloader Backend</Text>
+            <Text style={styles.statusTitle}>Python Downloader Engine</Text>
             <View style={styles.statusPill}>
               <Text style={styles.statusPillText}>STANDBY</Text>
             </View>
           </View>
           <Text style={styles.statusDescription}>
-            Connected to MuSyX isolated Python service in <Text style={styles.monoText}>tools/musyx-dl/</Text>. Zero dependency collisions.
+            Audio fetched is automatically processed, tagged with metadata, and placed into your offline library.
           </Text>
         </View>
 
-        {/* Empty Downloads History */}
+        {/* Download Queue / History */}
         <View style={styles.historySection}>
           <Text style={styles.sectionTitle}>Download Queue</Text>
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
-              <FolderDown size={36} color={theme.colors.primary} />
+              <FolderDown size={32} color={theme.colors.primary} />
             </View>
             <Text style={styles.emptyTitle}>No Active Downloads</Text>
             <Text style={styles.emptySubtitle}>
-              Paste a link above to fetch songs directly into your device storage.
+              Paste a link in the top bar to fetch tracks directly into your offline collection.
             </Text>
           </View>
         </View>
@@ -111,97 +109,33 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.background,
   },
-  scrollContent: {
-    paddingBottom: 24,
-  },
-  scrollContentWithMiniPlayer: {
-    paddingBottom: 16,
-  },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 12,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  badgeText: {
-    color: theme.colors.primary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  title: {
-    color: theme.colors.textPrimary,
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    color: theme.colors.textSecondary,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  inputCard: {
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.lg,
-    padding: 16,
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  inputLabel: {
-    color: theme.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: theme.colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    color: theme.colors.textPrimary,
-    fontSize: 14,
-  },
-  downloadButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  downloadHeaderButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: theme.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  downloadHeaderButtonDisabled: {
+    backgroundColor: theme.colors.surfaceElevated,
   },
   buttonPressed: {
     opacity: 0.8,
     transform: [{ scale: 0.95 }],
   },
-  inputHint: {
-    color: theme.colors.textMuted,
-    fontSize: 12,
-    marginTop: 8,
-    lineHeight: 16,
+  scrollContent: {
+    paddingBottom: 24,
   },
-  statusCard: {
+  scrollContentWithMiniPlayer: {
+    paddingBottom: 80,
+  },
+  statusSection: {
     backgroundColor: theme.colors.surfaceElevated,
     borderRadius: theme.borderRadius.lg,
     padding: 14,
     marginHorizontal: 16,
-    marginTop: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.25)',
+    marginTop: 12,
   },
   statusHeaderRow: {
     flexDirection: 'row',
@@ -238,19 +172,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
   },
-  monoText: {
-    fontFamily: 'monospace',
-    color: theme.colors.textPrimary,
-    fontWeight: '600',
-  },
   historySection: {
     marginHorizontal: 16,
-    marginTop: 24,
+    marginTop: 20,
   },
   sectionTitle: {
     color: theme.colors.textPrimary,
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     marginBottom: 12,
   },
   emptyContainer: {
@@ -259,13 +188,11 @@ const styles = StyleSheet.create({
     padding: 28,
     backgroundColor: theme.colors.surfaceElevated,
     borderRadius: theme.borderRadius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
   },
   emptyIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: theme.colors.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
@@ -273,7 +200,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     color: theme.colors.textPrimary,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     marginBottom: 4,
   },

@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable, Platform } from 'react-native';
-import { Home, Disc, Download } from 'lucide-react-native';
+import { Headphones, Download } from 'lucide-react-native';
 import { theme } from '@/theme';
 
-export type RootTabType = 'home' | 'myMusyx' | 'downloads';
+export type RootTabType = 'myMusyx' | 'downloads';
 
 interface TabItemConfig {
   id: RootTabType;
@@ -12,8 +12,7 @@ interface TabItemConfig {
 }
 
 const TABS: TabItemConfig[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'myMusyx', label: 'My MuSyX', icon: Disc },
+  { id: 'myMusyx', label: 'My Music', icon: Headphones },
   { id: 'downloads', label: 'Downloads', icon: Download },
 ];
 
@@ -43,23 +42,10 @@ export function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarProps) {
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={`${tab.label} tab`}
             >
-              <View style={styles.iconWrapper}>
-                <Icon
-                  size={24}
-                  color={iconColor}
-                  fill={isActive && tab.id === 'home' ? theme.colors.primary : 'transparent'}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.tabLabel,
-                  isActive && styles.tabLabelActive,
-                ]}
-                numberOfLines={1}
-              >
-                {tab.label}
-              </Text>
-              {isActive && <View style={styles.activeIndicator} />}
+              <Icon
+                size={25}
+                color={iconColor}
+              />
             </Pressable>
           );
         })}
@@ -70,52 +56,27 @@ export function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarProps) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: theme.colors.background,
     borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    borderTopColor: 'rgba(255, 255, 255, 0.05)',
+    paddingBottom: Platform.OS === 'ios' ? 16 : 8,
     paddingTop: 8,
   },
   tabRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 16,
+    paddingHorizontal: 48,
   },
   tabItem: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
-    position: 'relative',
+    paddingVertical: 6,
+    paddingHorizontal: 24,
+    borderRadius: theme.borderRadius.full,
   },
   tabItemPressed: {
     opacity: 0.7,
-  },
-  iconWrapper: {
-    position: 'relative',
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: theme.colors.textMuted,
-    letterSpacing: 0.2,
-  },
-  tabLabelActive: {
-    color: theme.colors.primary,
-    fontWeight: '800',
-  },
-  activeIndicator: {
-    position: 'absolute',
-    top: -8,
-    width: 32,
-    height: 2.5,
-    backgroundColor: theme.colors.primary,
-    borderRadius: 1.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
 });

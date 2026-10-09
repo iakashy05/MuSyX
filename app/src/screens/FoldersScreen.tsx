@@ -4,7 +4,6 @@ import {
   View,
   Text,
   FlatList,
-  Pressable,
   BackHandler,
 } from 'react-native';
 import {
@@ -16,6 +15,7 @@ import {
   FolderOpen,
 } from 'lucide-react-native';
 import { useAudioLibrary, usePlayer } from '@/hooks';
+import { Button, IconButton, Card, EmptyState } from '@/components/ui';
 import { TrackListItem } from '@/components/library';
 import { Track } from '@/types';
 import { theme } from '@/theme';
@@ -55,7 +55,7 @@ export function FoldersScreen({
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedFolder(null);
-      return true; // handled
+      return true;
     });
 
     return () => backHandler.remove();
@@ -134,48 +134,46 @@ export function FoldersScreen({
       <View style={styles.container}>
         {/* Folder Header Bar */}
         <View style={styles.folderHeader}>
-          <Pressable
-            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+          <IconButton
+            icon={<ArrowLeft size={22} color={theme.colors.textPrimary} />}
             onPress={() => setSelectedFolder(null)}
-            hitSlop={8}
-            accessibilityRole="button"
+            size="sm"
             accessibilityLabel="Back to all folders"
-          >
-            <ArrowLeft size={22} color={theme.colors.textPrimary} />
-          </Pressable>
+          />
 
           <View style={styles.folderHeaderMeta}>
             <Text style={styles.folderHeaderTitle} numberOfLines={1}>
               {selectedFolder}
             </Text>
             <Text style={styles.folderHeaderSubtitle}>
-              {activeFolderGroup.tracks.length} {activeFolderGroup.tracks.length === 1 ? 'song' : 'songs'}
+              {activeFolderGroup.tracks.length}{' '}
+              {activeFolderGroup.tracks.length === 1 ? 'song' : 'songs'}
             </Text>
           </View>
         </View>
 
         {/* Action Controls: Play All & Shuffle */}
         <View style={styles.actionBar}>
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}
+          <Button
+            variant="primary"
+            icon={<Play size={16} color="#000000" fill="#000000" />}
             onPress={handlePlayAll}
-            accessibilityRole="button"
+            style={styles.actionButton}
           >
-            <Play size={16} color="#000000" fill="#000000" />
-            <Text style={styles.primaryButtonText}>Play All</Text>
-          </Pressable>
+            Play All
+          </Button>
 
-          <Pressable
-            style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+          <Button
+            variant="secondary"
+            icon={<Shuffle size={16} color={theme.colors.textPrimary} />}
             onPress={handleShuffle}
-            accessibilityRole="button"
+            style={styles.actionButton}
           >
-            <Shuffle size={16} color={theme.colors.textPrimary} />
-            <Text style={styles.secondaryButtonText}>Shuffle</Text>
-          </Pressable>
+            Shuffle
+          </Button>
         </View>
 
-        {/* Tracks FlatList */}
+        {/* Track List inside folder */}
         <FlatList
           data={displayedFolderTracks}
           keyExtractor={(item) => item.id}
@@ -186,21 +184,24 @@ export function FoldersScreen({
           renderItem={({ item }) => (
             <TrackListItem
               track={item}
-              isPlaying={isPlaying && currentTrackId === item.id}
+              isPlaying={currentTrackId === item.id && isPlaying}
               onPress={() => onSelectTrack?.(item, activeFolderGroup.tracks)}
             />
           )}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No songs found in this folder</Text>
-            </View>
+            <EmptyState
+              icon={<Music size={32} color={theme.colors.primary} />}
+              title="No songs found"
+              description="No songs found in this folder."
+              style={styles.emptyDetailState}
+            />
           }
         />
       </View>
     );
   }
 
-  // 2. All Folders Grid / Directory View
+  // 2. All Folders Directory View
   return (
     <View style={styles.container}>
       <FlatList
@@ -211,14 +212,13 @@ export function FoldersScreen({
           hasMiniPlayer && styles.listContentWithMiniPlayer,
         ]}
         renderItem={({ item }) => (
-          <Pressable
-            style={({ pressed }) => [styles.folderCard, pressed && styles.folderCardPressed]}
+          <Card
+            style={styles.folderCard}
             onPress={() => setSelectedFolder(item.name)}
-            accessibilityRole="button"
             accessibilityLabel={`Folder ${item.name}, ${item.tracks.length} songs`}
           >
             <View style={styles.folderIconWrapper}>
-              <Folder size={28} color={theme.colors.primary} />
+              <Folder size={26} color={theme.colors.primary} />
             </View>
 
             <View style={styles.folderInfo}>
@@ -230,28 +230,25 @@ export function FoldersScreen({
               </Text>
             </View>
 
-            <Pressable
-              style={styles.quickPlayFolder}
-              onPress={(e) => {
-                e.stopPropagation?.();
+            <IconButton
+              icon={<Play size={18} color={theme.colors.textSecondary} />}
+              onPress={() => {
                 if (item.tracks.length > 0) {
                   playTrack(item.tracks[0], item.tracks);
                 }
               }}
-              hitSlop={8}
-            >
-              <Play size={18} color={theme.colors.textSecondary} />
-            </Pressable>
-          </Pressable>
+              size="sm"
+              accessibilityLabel={`Play folder ${item.name}`}
+            />
+          </Card>
         )}
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <FolderOpen size={48} color={theme.colors.textMuted} />
-            <Text style={styles.emptyTitle}>No Audio Folders Found</Text>
-            <Text style={styles.emptySubtitle}>
-              Audio files on device storage will appear grouped by folder here.
-            </Text>
-          </View>
+          <EmptyState
+            icon={<FolderOpen size={40} color={theme.colors.textMuted} />}
+            title="No Audio Folders Found"
+            description="Audio files on device storage will appear grouped by folder here."
+            style={styles.emptyRootState}
+          />
         }
       />
     </View>
@@ -268,15 +265,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 12,
-  },
-  backButton: {
-    padding: 6,
-    borderRadius: theme.borderRadius.full,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
     backgroundColor: theme.colors.surfaceElevated,
-  },
-  backButtonPressed: {
-    opacity: 0.7,
+    gap: 12,
   },
   folderHeaderMeta: {
     flex: 1,
@@ -290,78 +282,40 @@ const styles = StyleSheet.create({
   folderHeaderSubtitle: {
     color: theme.colors.textSecondary,
     fontSize: 12,
-    fontWeight: '500',
     marginTop: 2,
   },
   actionBar: {
     flexDirection: 'row',
     gap: 12,
     paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
   },
-  primaryButton: {
+  actionButton: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.primary,
-    borderRadius: theme.borderRadius.full,
-    paddingVertical: 10,
-    gap: 8,
-  },
-  secondaryButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.full,
-    paddingVertical: 10,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  buttonPressed: {
-    opacity: 0.75,
-  },
-  primaryButtonText: {
-    color: '#000000',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  secondaryButtonText: {
-    color: theme.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
   },
   listContent: {
     paddingBottom: 24,
   },
   folderListContent: {
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingTop: 12,
     paddingBottom: 24,
     gap: 8,
   },
   listContentWithMiniPlayer: {
-    paddingBottom: 96,
+    paddingBottom: 16,
   },
   folderCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surface,
-    padding: 14,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    padding: 12,
     gap: 14,
   },
-  folderCardPressed: {
-    backgroundColor: theme.colors.surfaceElevated,
-  },
   folderIconWrapper: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: theme.borderRadius.md,
     backgroundColor: 'rgba(59, 130, 246, 0.12)',
     alignItems: 'center',
@@ -374,36 +328,17 @@ const styles = StyleSheet.create({
     color: theme.colors.textPrimary,
     fontSize: 15,
     fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   folderMeta: {
     color: theme.colors.textSecondary,
-    fontSize: 13,
+    fontSize: 12,
   },
-  quickPlayFolder: {
-    padding: 8,
+  emptyDetailState: {
+    margin: 24,
   },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 32,
-    gap: 12,
-  },
-  emptyTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    color: theme.colors.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  emptyText: {
-    color: theme.colors.textSecondary,
-    fontSize: 14,
-    textAlign: 'center',
+  emptyRootState: {
+    margin: 24,
+    marginTop: 40,
   },
 });

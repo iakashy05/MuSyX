@@ -19,6 +19,7 @@ import {
   Shuffle,
   Repeat,
   Repeat1,
+  ListMusic,
   Music,
   Heart,
 } from 'lucide-react-native';
@@ -37,8 +38,6 @@ export function PlayerModal() {
     isPlaying,
     position,
     duration,
-    queue,
-    queueIndex,
     repeatMode,
     isShuffle,
     isModalVisible,
@@ -46,8 +45,7 @@ export function PlayerModal() {
     seekTo,
     skipNext,
     skipPrevious,
-    toggleRepeat,
-    toggleShuffle,
+    cyclePlaybackMode,
     closeModal,
   } = usePlayer();
 
@@ -122,15 +120,6 @@ export function PlayerModal() {
           >
             <ChevronDown size={28} color={theme.colors.textPrimary} />
           </Pressable>
-
-          <View style={styles.headerCenter}>
-            <Text style={styles.headerSubtitle}>PLAYING FROM YOUR LIBRARY</Text>
-            <Text style={styles.headerQueueInfo}>
-              {queue.length > 0 ? `Song ${queueIndex + 1} of ${queue.length}` : 'Now Playing'}
-            </Text>
-          </View>
-
-          <View style={styles.headerRightPlaceholder} />
         </View>
 
         {/* Center Artwork Card */}
@@ -180,11 +169,6 @@ export function PlayerModal() {
                 fill={isFav ? theme.colors.primary : 'transparent'}
               />
             </Pressable>
-            <View style={styles.extensionBadge}>
-              <Text style={styles.extensionBadgeText}>
-                {(currentTrack.extension || 'AUDIO').toUpperCase()}
-              </Text>
-            </View>
           </View>
         </View>
 
@@ -204,21 +188,24 @@ export function PlayerModal() {
           </View>
         </View>
 
-        {/* Control Buttons (Shuffle, Previous, Play/Pause, Next, Repeat) */}
+        {/* Control Buttons (Playback Mode, Previous, Play/Pause, Next, Queue) */}
         <View style={styles.controlsSection}>
-          {/* Shuffle Toggle */}
+          {/* Playback Mode (cycles: shuffle -> loop -> loop 1) */}
           <Pressable
             style={({ pressed }) => [styles.secondaryControl, pressed && styles.iconButtonPressed]}
-            onPress={toggleShuffle}
+            onPress={cyclePlaybackMode}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel={`Shuffle: ${isShuffle ? 'On' : 'Off'}`}
+            accessibilityLabel={`Playback mode: ${isShuffle ? 'Shuffle' : repeatMode === 'one' ? 'Repeat current track' : 'Repeat all'}`}
           >
-            <Shuffle
-              size={22}
-              color={isShuffle ? theme.colors.primary : theme.colors.textMuted}
-            />
-            {isShuffle && <View style={styles.activeDot} />}
+            {isShuffle ? (
+              <Shuffle size={22} color={theme.colors.primary} />
+            ) : repeatMode === 'one' ? (
+              <Repeat1 size={22} color={theme.colors.primary} />
+            ) : (
+              <Repeat size={22} color="#ffffff" />
+            )}
+            {(isShuffle || repeatMode === 'one') && <View style={styles.activeDot} />}
           </Pressable>
 
           {/* Previous Track */}
@@ -257,29 +244,21 @@ export function PlayerModal() {
             <SkipForward size={28} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
           </Pressable>
 
-          {/* Repeat Toggle */}
+          {/* Queue Button (Static for now) */}
           <Pressable
             style={({ pressed }) => [styles.secondaryControl, pressed && styles.iconButtonPressed]}
-            onPress={toggleRepeat}
+            onPress={() => {}}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel={`Repeat mode: ${repeatMode}`}
+            accessibilityLabel="Current Queue"
           >
-            {repeatMode === 'one' ? (
-              <Repeat1 size={22} color={theme.colors.primary} />
-            ) : (
-              <Repeat
-                size={22}
-                color={repeatMode === 'all' ? theme.colors.primary : theme.colors.textMuted}
-              />
-            )}
-            {repeatMode !== 'off' && <View style={styles.activeDot} />}
+            <ListMusic size={22} color={theme.colors.textPrimary} />
           </Pressable>
         </View>
 
         {/* Bottom Audio Info Footer */}
         <View style={styles.footerSection}>
-          <Text style={styles.footerAppBadge}>MuSyX • Native Local Audio</Text>
+          <Text style={styles.footerAppBadge}>MuSyX</Text>
         </View>
       </View>
     </Modal>
@@ -298,7 +277,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     marginBottom: 16,
   },
   dismissButton: {
@@ -310,24 +289,6 @@ const styles = StyleSheet.create({
   },
   iconButtonPressed: {
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  headerCenter: {
-    alignItems: 'center',
-  },
-  headerSubtitle: {
-    color: theme.colors.primary,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-  },
-  headerQueueInfo: {
-    color: theme.colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  headerRightPlaceholder: {
-    width: 40,
   },
   artworkSection: {
     alignItems: 'center',
@@ -413,20 +374,6 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     fontSize: 16,
     fontWeight: '500',
-  },
-  extensionBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: theme.colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  extensionBadgeText: {
-    color: theme.colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
   },
   seekerSection: {
     marginVertical: 4,

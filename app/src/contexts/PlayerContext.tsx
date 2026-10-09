@@ -7,6 +7,7 @@ import React, {
   useCallback,
   ReactNode,
 } from 'react';
+import { Platform, ToastAndroid } from 'react-native';
 import { Track, PlaybackSession } from '@/types';
 import { playerService, PlaybackStatus, storageService } from '@/services';
 
@@ -25,6 +26,7 @@ export interface PlayerContextType {
   isModalVisible: boolean;
 
   playTrack: (track: Track, newQueue?: Track[]) => Promise<void>;
+  playNext: (track: Track) => Promise<void>;
   togglePlayPause: () => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
@@ -33,6 +35,7 @@ export interface PlayerContextType {
   skipPrevious: () => Promise<void>;
   toggleRepeat: () => void;
   toggleShuffle: () => void;
+  cyclePlaybackMode: () => void;
   openModal: () => void;
   closeModal: () => void;
 }
@@ -308,6 +311,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [executePlayTrack]
   );
 
+  const playNext = useCallback(
+    async (track: Track) => {
+      const curQ = [...queueRef.current];
+      const curIdx = queueIndexRef.current;
+
+      if (curQ.length === 0 || curIdx === -1 || !currentTrackRef.current) {
+        await playTrack(track);
+        return;
+      }
+
+      // Splice track directly after the current playing track
+      curQ.splice(curIdx + 1, 0, track);
+      setQueue(curQ);
+      queueRef.current = curQ;
+      saveSession({ queue: curQ });
+
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(`Playing next: ${track.title}`, ToastAndroid.SHORT);
+      }
+    },
+    [playTrack, saveSession]
+  );
+
   const pause = useCallback(async () => {
     await playerService.pause();
     setIsPlaying(false);
@@ -376,6 +402,40 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     });
   }, [saveSession]);
 
+  const cyclePlaybackMode = useCallback(() => {
+    if (isShuffleRef.current) {
+      // shuffle -> normal
+      setIsShuffle(false);
+      isShuffleRef.current = false;
+      setRepeatMode('all');
+      repeatModeRef.current = 'all';
+      saveSession({ isShuffle: false, repeatMode: 'all' });
+      if (Platform.OS === 'android') {
+        ToastAndroid.show('Normal', ToastAndroid.SHORT);
+      }
+    } else if (repeatModeRef.current === 'all') {
+      // normal -> loop 1 (repeat one)
+      setIsShuffle(false);
+      isShuffleRef.current = false;
+      setRepeatMode('one');
+      repeatModeRef.current = 'one';
+      saveSession({ isShuffle: false, repeatMode: 'one' });
+      if (Platform.OS === 'android') {
+        ToastAndroid.show('Loop 1', ToastAndroid.SHORT);
+      }
+    } else {
+      // loop 1 / other -> shuffle
+      setIsShuffle(true);
+      isShuffleRef.current = true;
+      setRepeatMode('all');
+      repeatModeRef.current = 'all';
+      saveSession({ isShuffle: true, repeatMode: 'all' });
+      if (Platform.OS === 'android') {
+        ToastAndroid.show('Shuffle', ToastAndroid.SHORT);
+      }
+    }
+  }, [saveSession]);
+
   const openModal = useCallback(() => {
     setIsModalVisible(true);
   }, []);
@@ -398,6 +458,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         isShuffle,
         isModalVisible,
         playTrack,
+        playNext,
         togglePlayPause,
         pause,
         resume,
@@ -406,6 +467,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         skipPrevious,
         toggleRepeat,
         toggleShuffle,
+        cyclePlaybackMode,
         openModal,
         closeModal,
       }}

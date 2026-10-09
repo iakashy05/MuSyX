@@ -4,3 +4,6 @@ export * from './EmptyLibraryCard';
 export * from './SearchBar';
 export * from './SortBar';
 export * from './LibrarySubTabs';
+export * from './TrackActionModal';
+export * from './AddToPlaylistModal';
+export * from './TrackDetailsModal';

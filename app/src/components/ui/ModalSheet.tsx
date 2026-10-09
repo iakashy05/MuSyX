@@ -1,0 +1,125 @@
+import React from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Modal,
+  Pressable,
+  DimensionValue,
+} from 'react-native';
+import { X } from 'lucide-react-native';
+import { IconButton } from './IconButton';
+import { theme } from '@/theme';
+
+export interface ModalSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  subtitle?: string;
+  showHandle?: boolean;
+  showCloseButton?: boolean;
+  maxHeight?: DimensionValue;
+  children: React.ReactNode;
+}
+
+export function ModalSheet({
+  visible,
+  onClose,
+  title,
+  subtitle,
+  showHandle = true,
+  showCloseButton = true,
+  maxHeight = '80%',
+  children,
+}: ModalSheetProps) {
+  return (
+    <Modal
+      visible={visible}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.overlay}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+
+        <View style={[styles.sheet, { maxHeight }]}>
+          {showHandle && (
+            <View style={styles.handleContainer}>
+              <View style={styles.handleBar} />
+            </View>
+          )}
+
+          {(title || showCloseButton) && (
+            <View style={styles.header}>
+              <View style={styles.headerMeta}>
+                {title ? <Text style={styles.title} numberOfLines={1}>{title}</Text> : null}
+                {subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text> : null}
+              </View>
+
+              {showCloseButton && (
+                <IconButton
+                  icon={<X size={20} color={theme.colors.textSecondary} />}
+                  onPress={onClose}
+                  size="sm"
+                  accessibilityLabel="Close sheet"
+                />
+              )}
+            </View>
+          )}
+
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  sheet: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: theme.colors.borderLight,
+    paddingBottom: 24,
+  },
+  handleContainer: {
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  handleBar: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+  },
+  headerMeta: {
+    flex: 1,
+    marginRight: 10,
+  },
+  title: {
+    color: theme.colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  subtitle: {
+    color: theme.colors.textSecondary,
+    fontSize: 13,
+    marginTop: 2,
+  },
+});

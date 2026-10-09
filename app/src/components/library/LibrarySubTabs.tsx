@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
-import { Music, Heart, ListMusic, Folder } from 'lucide-react-native';
+import { Music, Heart, ListMusic, Folder, Clock } from 'lucide-react-native';
 import { theme } from '@/theme';
 
-export type LibrarySubTab = 'tracks' | 'favorites' | 'playlists' | 'folders';
+export type LibrarySubTab = 'tracks' | 'folders' | 'playlists' | 'favorites' | 'recent';
 
 interface SubTabConfig {
   id: LibrarySubTab;
@@ -19,6 +19,7 @@ interface LibrarySubTabsProps {
   favoritesCount: number;
   playlistsCount: number;
   foldersCount?: number;
+  recentCount?: number;
 }
 
 export function LibrarySubTabs({
@@ -28,12 +29,14 @@ export function LibrarySubTabs({
   favoritesCount,
   playlistsCount,
   foldersCount = 0,
+  recentCount = 0,
 }: LibrarySubTabsProps) {
   const tabs: SubTabConfig[] = [
-    { id: 'tracks', label: 'Tracks', icon: Music, count: tracksCount },
-    { id: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
-    { id: 'playlists', label: 'Playlists', icon: ListMusic, count: playlistsCount },
+    { id: 'tracks', label: 'Songs', icon: Music, count: tracksCount },
     { id: 'folders', label: 'Folders', icon: Folder, count: foldersCount },
+    { id: 'playlists', label: 'Playlists', icon: ListMusic, count: playlistsCount },
+    { id: 'favorites', label: 'Favorites', icon: Heart, count: favoritesCount },
+    { id: 'recent', label: 'Recent', icon: Clock, count: recentCount },
   ];
 
   return (
@@ -84,7 +87,7 @@ export function LibrarySubTabs({
 
 const styles = StyleSheet.create({
   container: {
-    paddingVertical: 8,
+    paddingVertical: 6,
     backgroundColor: theme.colors.background,
   },
   scrollContent: {
@@ -98,15 +101,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: theme.colors.surfaceElevated,
     borderRadius: theme.borderRadius.full,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 13,
     gap: 6,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
   },
   chipActive: {
     backgroundColor: theme.colors.primary,
-    borderColor: theme.colors.primary,
   },
   chipPressed: {
     opacity: 0.8,
@@ -123,15 +123,15 @@ const styles = StyleSheet.create({
   countBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
     borderRadius: 8,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
   },
   countBadgeActive: {
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
   },
   countText: {
     color: theme.colors.textMuted,
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   countTextActive: {

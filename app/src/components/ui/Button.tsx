@@ -7,16 +7,28 @@ import {
   ViewStyle,
   TextStyle,
   StyleProp,
+  View,
 } from 'react-native';
 import { theme } from '@/theme';
 
-export type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant =
+  | 'default'
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'ghost'
+  | 'destructive'
+  | 'danger';
+
 export type ButtonSize = 'sm' | 'default' | 'lg' | 'icon';
 
 export interface ButtonProps extends PressableProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  children: React.ReactNode;
+  icon?: React.ReactNode;
+  iconPosition?: 'left' | 'right';
+  fullWidth?: boolean;
+  children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
 }
@@ -24,18 +36,26 @@ export interface ButtonProps extends PressableProps {
 export function Button({
   variant = 'default',
   size = 'default',
+  icon,
+  iconPosition = 'left',
+  fullWidth = false,
   children,
   style,
   textStyle,
   disabled,
   ...props
 }: ButtonProps) {
+  // Normalize aliases
+  const resolvedVariant =
+    variant === 'primary' ? 'default' : variant === 'danger' ? 'destructive' : variant;
+
   return (
     <Pressable
       style={({ pressed }) => [
         styles.base,
-        styles[variant],
+        styles[resolvedVariant],
         sizes[size],
+        fullWidth && styles.fullWidth,
         pressed && styles.pressed,
         disabled && styles.disabled,
         style,
@@ -44,11 +64,15 @@ export function Button({
       accessibilityRole="button"
       {...props}
     >
+      {icon && iconPosition === 'left' && (
+        <View style={children ? styles.iconLeft : undefined}>{icon}</View>
+      )}
+
       {typeof children === 'string' ? (
         <Text
           style={[
             styles.textBase,
-            textVariants[variant],
+            textVariants[resolvedVariant],
             textSizes[size],
             disabled && styles.textDisabled,
             textStyle,
@@ -58,6 +82,10 @@ export function Button({
         </Text>
       ) : (
         children
+      )}
+
+      {icon && iconPosition === 'right' && (
+        <View style={children ? styles.iconRight : undefined}>{icon}</View>
       )}
     </Pressable>
   );
@@ -89,6 +117,15 @@ const styles = StyleSheet.create({
   destructive: {
     backgroundColor: theme.colors.danger,
   },
+  fullWidth: {
+    width: '100%',
+  },
+  iconLeft: {
+    marginRight: 6,
+  },
+  iconRight: {
+    marginLeft: 6,
+  },
   pressed: {
     opacity: 0.8,
     transform: [{ scale: 0.98 }],
@@ -119,10 +156,10 @@ const sizes = StyleSheet.create({
     paddingHorizontal: 28,
   },
   icon: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     padding: 0,
-    borderRadius: 22,
+    borderRadius: 20,
   },
 });
 

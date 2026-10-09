@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useRef, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,17 +9,26 @@ import {
   Pressable,
   Image,
 } from 'react-native';
-import { RotateCw } from 'lucide-react-native';
-import { useAudioLibrary } from '@/hooks';
+import { Shuffle } from 'lucide-react-native';
+import { useAudioLibrary, usePlayer } from '@/hooks';
 import {
   TrackListItem,
   PermissionCard,
   EmptyLibraryCard,
-  SearchBar,
   SortBar,
 } from '@/components/library';
 import { Track } from '@/types';
 import { theme } from '@/theme';
+
+const ITEM_HEIGHT = 68;
+
+const getItemLayout = (_: any, index: number) => ({
+  length: ITEM_HEIGHT,
+  offset: ITEM_HEIGHT * index,
+  index,
+});
+
+const keyExtractor = (item: Track) => item.id;
 
 interface LibraryScreenProps {
   onSelectTrack?: (track: Track, queue?: Track[]) => void;
@@ -34,6 +43,7 @@ export function LibraryScreen({
   isPlaying,
   hasMiniPlayer = false,
 }: LibraryScreenProps) {
+  const { playTrack, toggleShuffle } = usePlayer();
   const {
     tracks,
     filteredTracks,
@@ -44,7 +54,6 @@ export function LibraryScreen({
     searchQuery,
     sortOption,
     sortDirection,
-    scanStats,
     setSearchQuery,
     setSortOption,
     toggleSortDirection,
@@ -56,41 +65,50 @@ export function LibraryScreen({
   const isPermissionGranted = permissionStatus?.granted === true;
   const canAskAgain = permissionStatus?.canAskAgain !== false;
 
-  const renderHeader = () => {
-    return (
-      <View style={styles.header}>
-        {error && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{error}</Text>
-            <Pressable onPress={rescan} style={styles.errorRetry}>
-              <Text style={styles.errorRetryText}>Retry</Text>
-            </Pressable>
-          </View>
-        )}
+  const filteredTracksRef = useRef(filteredTracks);
+  useEffect(() => {
+    filteredTracksRef.current = filteredTracks;
+  }, [filteredTracks]);
 
-        {isPermissionGranted && tracks.length > 0 && (
-          <SortBar
-            currentSort={sortOption}
-            sortDirection={sortDirection}
-            onSelectSort={setSortOption}
-            onToggleDirection={toggleSortDirection}
-          />
-        )}
-      </View>
-    );
+  const handleTrackPress = useCallback(
+    (track: Track) => {
+      onSelectTrack?.(track, filteredTracksRef.current);
+    },
+    [onSelectTrack]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Track }) => (
+      <TrackListItem
+        track={item}
+        isPlaying={currentTrackId === item.id && isPlaying}
+        onPress={handleTrackPress}
+      />
+    ),
+    [currentTrackId, isPlaying, handleTrackPress]
+  );
+
+  const handleShuffleAll = () => {
+    if (filteredTracks.length === 0) return;
+    const shuffled = [...filteredTracks].sort(() => Math.random() - 0.5);
+    toggleShuffle();
+    if (onSelectTrack) {
+      onSelectTrack(shuffled[0], shuffled);
+    } else {
+      playTrack(shuffled[0], shuffled);
+    }
   };
 
-  const renderFooter = () => {
-    if (!isPermissionGranted || tracks.length === 0) return null;
-
+  const renderHeader = () => {
+    if (!error) return null;
     return (
-      <View style={styles.footer}>
-        {scanStats && (
-          <Text style={styles.footerStats}>
-            {tracks.length} {tracks.length === 1 ? 'song' : 'songs'} indexed
-            {scanStats.durationMs > 0 ? ` • scanned in ${scanStats.durationMs}ms` : ''}
-          </Text>
-        )}
+      <View style={styles.header}>
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{error}</Text>
+          <Pressable onPress={rescan} style={styles.errorRetry}>
+            <Text style={styles.errorRetryText}>Retry</Text>
+          </Pressable>
+        </View>
       </View>
     );
   };
@@ -141,16 +159,10 @@ export function LibraryScreen({
     <View style={styles.container}>
       <FlatList
         data={isPermissionGranted ? filteredTracks : []}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <TrackListItem
-            track={item}
-            isPlaying={currentTrackId === item.id && isPlaying}
-            onPress={(track) => onSelectTrack?.(track, filteredTracks)}
-          />
-        )}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        getItemLayout={getItemLayout}
         ListHeaderComponent={renderHeader}
-        ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmptyComponent}
         refreshControl={
           isPermissionGranted ? (
@@ -168,8 +180,10 @@ export function LibraryScreen({
         ]}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={15}
-        maxToRenderPerBatch={20}
-        windowSize={10}
+        maxToRenderPerBatch={15}
+        windowSize={21}
+        updateCellsBatchingPeriod={40}
+        removeClippedSubviews={false}
       />
     </View>
   );
@@ -181,122 +195,86 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
   },
   listContent: {
-    paddingBottom: 40,
+    paddingBottom: 16,
     flexGrow: 1,
   },
   listContentWithMiniPlayer: {
-    paddingBottom: 110,
+    paddingBottom: 16,
   },
   header: {
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
-  headerTop: {
+  actionRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
-  badgeRow: {
+  shuffleButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
     backgroundColor: theme.colors.primary,
-  },
-  badgeText: {
-    color: theme.colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-  },
-  title: {
-    color: theme.colors.textPrimary,
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  rescanButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
     borderRadius: theme.borderRadius.full,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    gap: 6,
   },
-  rescanButtonPressed: {
-    backgroundColor: theme.colors.surfaceElevated,
+  shuffleButtonPressed: {
+    opacity: 0.8,
   },
-  rescanButtonIcon: {
-    color: theme.colors.primary,
-    fontSize: 16,
-    fontWeight: 'bold',
+  shuffleButtonText: {
+    color: '#000000',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
-  rescanButtonText: {
-    color: theme.colors.textPrimary,
-    fontSize: 13,
+  trackCountText: {
+    color: theme.colors.textMuted,
+    fontSize: 12,
     fontWeight: '600',
   },
   errorBanner: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: theme.colors.dangerMuted,
-    borderColor: theme.colors.danger,
-    borderWidth: 1,
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.surfaceElevated,
     borderRadius: theme.borderRadius.md,
-    marginHorizontal: 16,
-    marginBottom: 12,
     padding: 12,
+    marginHorizontal: 16,
+    marginBottom: 8,
   },
   errorText: {
-    color: '#fca5a5',
+    color: theme.colors.danger,
     fontSize: 13,
     flex: 1,
-    marginRight: 8,
   },
   errorRetry: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    backgroundColor: theme.colors.surface,
-    borderRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: theme.borderRadius.sm,
+    backgroundColor: theme.colors.surfaceSubtle,
+    marginLeft: 10,
   },
   errorRetryText: {
-    color: theme.colors.textPrimary,
+    color: theme.colors.primary,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   loadingContainer: {
-    paddingVertical: 60,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
+    paddingTop: 80,
+    gap: 12,
   },
   loadingLogo: {
-    width: 140,
-    height: 35,
+    width: 64,
+    height: 64,
     marginBottom: 8,
   },
   loadingText: {
     color: theme.colors.textSecondary,
     fontSize: 14,
-  },
-  footer: {
-    paddingVertical: 24,
-    alignItems: 'center',
-  },
-  footerStats: {
-    color: theme.colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500',
   },
 });

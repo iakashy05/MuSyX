@@ -7,3 +7,6 @@ export * from './PlaylistsScreen';
 export * from './SettingsScreen';
 export * from './PlayerModal';
 export * from './FoldersScreen';
+export * from './RecentScreen';
+export * from './ArtistsScreen';
+export * from './AlbumsScreen';

@@ -1,0 +1,263 @@
+import React, { useState } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  Pressable,
+  ScrollView,
+  Platform,
+  ToastAndroid,
+} from 'react-native';
+import {
+  ListMusic,
+  Plus,
+  Check,
+  FolderPlus,
+} from 'lucide-react-native';
+import { ModalSheet, Button, Input, EmptyState } from '@/components/ui';
+import { Track } from '@/types';
+import { usePlaylists } from '@/hooks';
+import { theme } from '@/theme';
+
+interface AddToPlaylistModalProps {
+  visible: boolean;
+  track: Track | null;
+  onClose: () => void;
+}
+
+export function AddToPlaylistModal({
+  visible,
+  track,
+  onClose,
+}: AddToPlaylistModalProps) {
+  const { playlists, createPlaylist, toggleTrackInPlaylist, isTrackInPlaylist } = usePlaylists();
+  const [isCreating, setIsCreating] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+
+  if (!track) return null;
+
+  const handleToggle = async (playlistId: string, playlistName: string) => {
+    const isNowIn = await toggleTrackInPlaylist(playlistId, track.id);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(
+        isNowIn
+          ? `Added to "${playlistName}"`
+          : `Removed from "${playlistName}"`,
+        ToastAndroid.SHORT
+      );
+    }
+  };
+
+  const handleCreateAndAdd = async () => {
+    const trimmed = newPlaylistName.trim();
+    if (!trimmed) return;
+
+    const newPl = await createPlaylist(trimmed);
+    await toggleTrackInPlaylist(newPl.id, track.id);
+
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(`Added to "${trimmed}"`, ToastAndroid.SHORT);
+    }
+
+    setNewPlaylistName('');
+    setIsCreating(false);
+  };
+
+  return (
+    <ModalSheet
+      visible={visible}
+      onClose={onClose}
+      title="Add to Playlist"
+      subtitle={`${track.title} • ${track.artist}`}
+    >
+      {/* Quick Create Section */}
+      <View style={styles.createSection}>
+        {isCreating ? (
+          <View style={styles.createBox}>
+            <Input
+              placeholder="Playlist name..."
+              value={newPlaylistName}
+              onChangeText={setNewPlaylistName}
+              autoFocus={true}
+              maxLength={40}
+              onSubmitEditing={handleCreateAndAdd}
+              returnKeyType="done"
+            />
+            <View style={styles.createActionsRow}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  setNewPlaylistName('');
+                  setIsCreating(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onPress={handleCreateAndAdd}
+              >
+                Create & Add
+              </Button>
+            </View>
+          </View>
+        ) : (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Plus size={16} color={theme.colors.primary} />}
+            onPress={() => setIsCreating(true)}
+            fullWidth={true}
+          >
+            New Playlist
+          </Button>
+        )}
+      </View>
+
+      <View style={styles.divider} />
+
+      {/* Existing Playlists List */}
+      <ScrollView style={styles.playlistList} bounces={false}>
+        {playlists.length === 0 ? (
+          <EmptyState
+            icon={<FolderPlus size={32} color={theme.colors.textMuted} />}
+            title="No custom playlists"
+            description="Create your first playlist above to save this track."
+            style={styles.emptyState}
+          />
+        ) : (
+          playlists.map((pl) => {
+            const inPl = isTrackInPlaylist(pl.id, track.id);
+            return (
+              <Pressable
+                key={pl.id}
+                style={({ pressed }) => [
+                  styles.playlistRow,
+                  pressed && styles.playlistRowPressed,
+                ]}
+                onPress={() => handleToggle(pl.id, pl.name)}
+              >
+                <View style={styles.playlistIconBox}>
+                  <ListMusic size={18} color={theme.colors.primary} />
+                </View>
+
+                <View style={styles.playlistMeta}>
+                  <Text style={styles.playlistName} numberOfLines={1}>
+                    {pl.name}
+                  </Text>
+                  <Text style={styles.playlistSub}>
+                    {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.checkCircle,
+                    inPl && styles.checkCircleActive,
+                  ]}
+                >
+                  {inPl ? (
+                    <Check size={14} color="#000000" strokeWidth={3} />
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* Done Button */}
+      <View style={styles.footer}>
+        <Button variant="secondary" fullWidth={true} onPress={onClose}>
+          Done
+        </Button>
+      </View>
+    </ModalSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  createSection: {
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  createBox: {
+    backgroundColor: theme.colors.surfaceSubtle,
+    borderRadius: theme.borderRadius.md,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: theme.colors.borderLight,
+    gap: 8,
+  },
+  createActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: theme.colors.border,
+    marginVertical: 4,
+  },
+  playlistList: {
+    maxHeight: 280,
+    paddingHorizontal: 16,
+    marginVertical: 6,
+  },
+  emptyState: {
+    paddingVertical: 20,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+  },
+  playlistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: theme.borderRadius.md,
+    gap: 12,
+  },
+  playlistRowPressed: {
+    backgroundColor: theme.colors.surfaceSubtle,
+  },
+  playlistIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: theme.borderRadius.sm,
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playlistMeta: {
+    flex: 1,
+  },
+  playlistName: {
+    color: theme.colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  playlistSub: {
+    color: theme.colors.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  checkCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: theme.colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkCircleActive: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+});

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, Pressable, Image } from 'react-native';
-import { Play, Pause, SkipForward, Music, Heart } from 'lucide-react-native';
-import { usePlayer, useFavorites } from '@/hooks';
+import { Play, Pause, SkipForward, Music } from 'lucide-react-native';
+import { usePlayer } from '@/hooks';
 import { artworkService } from '@/services';
 import { theme } from '@/theme';
 
@@ -16,7 +16,6 @@ export function MiniPlayer() {
     openModal,
   } = usePlayer();
 
-  const { isFavorite, toggleFavorite } = useFavorites();
   const [imgError, setImgError] = useState(false);
   const [miniArtwork, setMiniArtwork] = useState<string | null>(currentTrack?.artworkUri || null);
 
@@ -48,7 +47,6 @@ export function MiniPlayer() {
     return null;
   }
 
-  const isFav = isFavorite(currentTrack.id);
   const progressPercent =
     duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
   const showArtwork = !!miniArtwork && !imgError;
@@ -91,27 +89,11 @@ export function MiniPlayer() {
             </Text>
           </View>
 
-          {/* Quick Playback & Favorite Controls */}
+          {/* Quick Playback Controls */}
           <View style={styles.controlsRow}>
+            {/* Play/Pause Glass Button */}
             <Pressable
-              style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                toggleFavorite(currentTrack.id);
-              }}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={isFav ? 'Remove from favorites' : 'Add to favorites'}
-            >
-              <Heart
-                size={20}
-                color={isFav ? theme.colors.primary : theme.colors.textMuted}
-                fill={isFav ? theme.colors.primary : 'transparent'}
-              />
-            </Pressable>
-
-            <Pressable
-              style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
+              style={({ pressed }) => [styles.playButton, pressed && styles.playButtonPressed]}
               onPress={(e) => {
                 e.stopPropagation?.();
                 togglePlayPause();
@@ -121,14 +103,15 @@ export function MiniPlayer() {
               accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
-                <Pause size={22} color={theme.colors.textPrimary} />
+                <Pause size={20} color="#ffffff" fill="#ffffff" />
               ) : (
-                <Play size={22} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
+                <Play size={20} color="#ffffff" fill="#ffffff" style={{ marginLeft: 2 }} />
               )}
             </Pressable>
 
+            {/* Next Track Button */}
             <Pressable
-              style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
+              style={({ pressed }) => [styles.skipButton, pressed && styles.skipButtonPressed]}
               onPress={(e) => {
                 e.stopPropagation?.();
                 skipNext();
@@ -137,7 +120,7 @@ export function MiniPlayer() {
               accessibilityRole="button"
               accessibilityLabel="Skip to next track"
             >
-              <SkipForward size={22} color={theme.colors.textPrimary} />
+              <SkipForward size={22} color="#ffffff" fill="#ffffff" />
             </Pressable>
           </View>
         </View>
@@ -149,28 +132,28 @@ export function MiniPlayer() {
 const styles = StyleSheet.create({
   outerContainer: {
     paddingHorizontal: 12,
-    paddingBottom: 8,
+    paddingBottom: 6,
     backgroundColor: 'transparent',
   },
   container: {
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.lg,
+    backgroundColor: 'rgba(28, 35, 51, 0.92)',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: theme.colors.borderLight,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
-    shadowRadius: 8,
+    shadowRadius: 10,
     elevation: 8,
   },
   containerPressed: {
-    backgroundColor: '#2b3348',
+    backgroundColor: 'rgba(35, 44, 64, 0.96)',
   },
   progressTrack: {
-    height: 2.5,
+    height: 2,
     width: '100%',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
   },
   progressBar: {
     height: '100%',
@@ -186,10 +169,10 @@ const styles = StyleSheet.create({
   artworkContainer: {
     width: 44,
     height: 44,
-    borderRadius: theme.borderRadius.md,
+    borderRadius: 10,
     backgroundColor: theme.colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -203,9 +186,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    color: theme.colors.textPrimary,
+    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
+    letterSpacing: -0.1,
     marginBottom: 2,
   },
   artist: {
@@ -216,16 +200,27 @@ const styles = StyleSheet.create({
   controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
-  controlButton: {
+  playButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playButtonPressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  skipButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  controlButtonPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  skipButtonPressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
 });
