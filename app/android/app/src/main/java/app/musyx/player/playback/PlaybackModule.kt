@@ -6,7 +6,6 @@ import android.media.audiofx.AudioEffect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.HapticFeedbackConstants
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -151,20 +150,6 @@ class PlaybackModule(private val context: ReactApplicationContext) : ReactContex
       putDouble("position", controller.currentPosition.coerceAtLeast(0) / 1000.0)
       putDouble("duration", controller.duration.coerceAtLeast(0) / 1000.0)
     })
-  }
-
-  @ReactMethod
-  fun haptic(kind: String) {
-    handler.post {
-      val effect = when (kind) {
-        "hold" -> HapticFeedbackConstants.LONG_PRESS
-        "confirm" -> HapticFeedbackConstants.CLOCK_TICK
-        else -> HapticFeedbackConstants.VIRTUAL_KEY
-      }
-      val activity = context.currentActivity ?: return@post
-      val target = activity.window.decorView
-      target.performHapticFeedback(effect)
-    }
   }
 
   @ReactMethod

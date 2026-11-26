@@ -18,6 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -74,6 +75,9 @@ class PlaybackService : MediaSessionService() {
     super.onCreate()
     setForegroundServiceTimeoutMs(0)
     setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
+    setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply {
+      setSmallIcon(R.drawable.ic_musyx_notification)
+    })
     player = ExoPlayer.Builder(this)
       .setAudioAttributes(AudioAttributes.DEFAULT, true)
       .setHandleAudioBecomingNoisy(true)
