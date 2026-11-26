@@ -1,486 +1,227 @@
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  ReactNode,
-} from 'react';
-import { Platform, ToastAndroid } from 'react-native';
-import { Track, PlaybackSession } from '@/types';
-import { playerService, PlaybackStatus, storageService } from '@/services';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore, ReactNode } from 'react';
+import { Alert, AppState } from 'react-native';
+import type { Track } from '@/types';
+import { useAudioLibrary } from './AudioLibraryContext';
+import { storageService } from '@/services';
+import { nativePlaybackService } from '@/services/nativePlaybackService';
+import type { PlaybackSnapshot, PlaybackProgress, QueueEntry } from '@/services/nativePlaybackService';
 
-export type RepeatMode = 'off' | 'all' | 'one';
+type PlaybackMode = 'loop' | 'one' | 'shuffle';
 
 export interface PlayerContextType {
   currentTrack: Track | null;
+  currentEntryId?: string;
   isPlaying: boolean;
   isBuffering: boolean;
-  position: number;
-  duration: number;
-  queue: Track[];
-  queueIndex: number;
-  repeatMode: RepeatMode;
   isShuffle: boolean;
   isModalVisible: boolean;
-
-  playTrack: (track: Track, newQueue?: Track[]) => Promise<void>;
-  playNext: (track: Track) => Promise<void>;
-  togglePlayPause: () => Promise<void>;
-  pause: () => Promise<void>;
-  resume: () => Promise<void>;
-  seekTo: (seconds: number) => Promise<void>;
-  skipNext: () => Promise<void>;
-  skipPrevious: () => Promise<void>;
-  toggleRepeat: () => void;
-  toggleShuffle: () => void;
-  cyclePlaybackMode: () => void;
-  openModal: () => void;
-  closeModal: () => void;
+  playbackMode: PlaybackMode;
+  entries: QueueEntry[];
+  recent: Track[];
+  error?: string;
+  sleepRemaining: number;
+  playTrack(track: Track, queue?: Track[], shuffle?: boolean): Promise<void>;
+  playNext(track: Track): Promise<void>;
+  addToQueue(track: Track): Promise<void>;
+  jumpToEntry(id: string): Promise<void>;
+  removeEntry(id: string): Promise<void>;
+  moveEntry(id: string, targetId: string): Promise<void>;
+  clearUpcoming(): Promise<void>;
+  clearHistory(): Promise<void>;
+  reset(): Promise<void>;
+  setSleepTimer(minutes: number): Promise<void>;
+  togglePlayPause(): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  seekTo(seconds: number): Promise<void>;
+  skipNext(): Promise<void>;
+  skipPrevious(): Promise<void>;
+  cyclePlaybackMode(): Promise<void>;
+  openModal(): void;
+  closeModal(): void;
 }
 
 const PlayerContext = createContext<PlayerContextType | null>(null);
+const emptySnapshot: PlaybackSnapshot = {
+  entries: [], isPlaying: false, isBuffering: false, isShuffle: false, repeat: 0,
+  initialized: false, sleepRemaining: 0, recent: [],
+};
+const emptyProgress: PlaybackProgress = { position: 0, duration: 0 };
+let progress = emptyProgress;
+const progressListeners = new Set<() => void>();
+let nextEntry = 0;
+
+function queueEntry(track: Track): QueueEntry {
+  const { artworkUri, isFavorite, ...metadata } = track;
+  return { id: `queue-${Date.now()}-${++nextEntry}`, track: metadata };
+}
+
+function setProgress(value: PlaybackProgress) {
+  if (value.entryId === progress.entryId && value.position === progress.position && value.duration === progress.duration) return;
+  progress = value;
+  progressListeners.forEach((listener) => listener());
+}
+
+function subscribeProgress(listener: () => void) {
+  progressListeners.add(listener);
+  return () => { progressListeners.delete(listener); };
+}
+
+const ignoreProgress = () => () => {};
+
+export function usePlaybackProgress(active = true) {
+  return useSyncExternalStore(active ? subscribeProgress : ignoreProgress, () => active ? progress : emptyProgress, () => emptyProgress);
+}
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isBuffering, setIsBuffering] = useState(false);
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [queue, setQueue] = useState<Track[]>([]);
-  const [queueIndex, setQueueIndex] = useState(-1);
-  const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
-  const [isShuffle, setIsShuffle] = useState(false);
-  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [snapshot, setSnapshot] = useState(emptySnapshot);
+  const latestSnapshot = useRef(snapshot);
+  latestSnapshot.current = snapshot;
+  const { indexedTracks, scanStats } = useAudioLibrary();
+  const [isModalVisible, setModalVisible] = useState(false);
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
 
-  // Maintain refs for callbacks to avoid stale closures
-  const currentTrackRef = useRef<Track | null>(null);
-  const queueRef = useRef<Track[]>([]);
-  const queueIndexRef = useRef(-1);
-  const repeatModeRef = useRef<RepeatMode>('all');
-  const isShuffleRef = useRef(false);
-  const isPlayingRef = useRef(false);
-  const positionRef = useRef(0);
-  const isAudioLoadedRef = useRef(false);
-  const lastSessionSaveRef = useRef(0);
-
-  useEffect(() => {
-    currentTrackRef.current = currentTrack;
-  }, [currentTrack]);
-
-  useEffect(() => {
-    queueRef.current = queue;
-  }, [queue]);
-
-  useEffect(() => {
-    queueIndexRef.current = queueIndex;
-  }, [queueIndex]);
-
-  useEffect(() => {
-    repeatModeRef.current = repeatMode;
-  }, [repeatMode]);
-
-  useEffect(() => {
-    isShuffleRef.current = isShuffle;
-  }, [isShuffle]);
-
-  useEffect(() => {
-    isPlayingRef.current = isPlaying;
-  }, [isPlaying]);
-
-  useEffect(() => {
-    positionRef.current = position;
-  }, [position]);
-
-  // Helper to persist the current playback session snapshot
-  const saveSession = useCallback((overrides?: Partial<PlaybackSession>) => {
-    const track = overrides?.track ?? currentTrackRef.current;
-    if (!track) return;
-
-    const session: PlaybackSession = {
-      track,
-      queue: overrides?.queue ?? queueRef.current,
-      queueIndex: overrides?.queueIndex ?? queueIndexRef.current,
-      position: overrides?.position ?? positionRef.current,
-      repeatMode: overrides?.repeatMode ?? repeatModeRef.current,
-      isShuffle: overrides?.isShuffle ?? isShuffleRef.current,
-      savedAt: Date.now(),
-    };
-    storageService.savePlaybackSession(session);
-  }, []);
-
-  // Restore persisted session on mount
-  useEffect(() => {
-    let isMounted = true;
-    async function restorePersistedSession() {
-      try {
-        const session = await storageService.getPlaybackSession();
-        if (!isMounted || !session || !session.track) return;
-
-        // Only restore if user has not already started playing a track
-        if (!currentTrackRef.current) {
-          setCurrentTrack(session.track);
-          currentTrackRef.current = session.track;
-
-          const restoredQueue =
-            session.queue && session.queue.length > 0 ? session.queue : [session.track];
-          setQueue(restoredQueue);
-          queueRef.current = restoredQueue;
-
-          const restoredIndex =
-            session.queueIndex >= 0 && session.queueIndex < restoredQueue.length
-              ? session.queueIndex
-              : 0;
-          setQueueIndex(restoredIndex);
-          queueIndexRef.current = restoredIndex;
-
-          const pos = Math.max(0, session.position || 0);
-          setPosition(pos);
-          positionRef.current = pos;
-
-          setDuration(session.track.duration || 0);
-
-          if (session.repeatMode) {
-            setRepeatMode(session.repeatMode);
-            repeatModeRef.current = session.repeatMode;
-          }
-          if (typeof session.isShuffle === 'boolean') {
-            setIsShuffle(session.isShuffle);
-            isShuffleRef.current = session.isShuffle;
-          }
-        }
-      } catch (err) {
-        console.warn('[MuSyX Player] Failed to restore playback session:', err);
-      }
-    }
-
-    restorePersistedSession();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // Internal helper to start playing a track
-  const executePlayTrack = useCallback(
-    async (track: Track, index: number) => {
-      try {
-        setCurrentTrack(track);
-        currentTrackRef.current = track;
-        setQueueIndex(index);
-        queueIndexRef.current = index;
-        setPosition(0);
-        positionRef.current = 0;
-        setDuration(track.duration || 0);
-        setIsPlaying(true);
-        isAudioLoadedRef.current = true;
-        await playerService.playTrack(track);
-        saveSession({ track, queueIndex: index, position: 0 });
-        storageService.addToRecentlyPlayed(track).catch(() => {});
-      } catch (err) {
-        console.error('[MuSyX Player] Failed to play track:', err);
-        setIsPlaying(false);
-        isAudioLoadedRef.current = false;
-      }
-    },
-    [saveSession]
-  );
-
-  const skipNext = useCallback(async () => {
-    const currentQ = queueRef.current;
-    const curIdx = queueIndexRef.current;
-    const repMode = repeatModeRef.current;
-    const shuffle = isShuffleRef.current;
-
-    if (currentQ.length === 0) return;
-
-    if (repMode === 'one' && currentTrackRef.current) {
-      // Repeat same track from start
-      await playerService.seekTo(0);
-      await playerService.resume();
-      setPosition(0);
-      setIsPlaying(true);
-      return;
-    }
-
-    if (shuffle && currentQ.length > 1) {
-      let nextIdx = curIdx;
-      // Pick random distinct index
-      let attempts = 0;
-      while (nextIdx === curIdx && attempts < 10) {
-        nextIdx = Math.floor(Math.random() * currentQ.length);
-        attempts++;
-      }
-      await executePlayTrack(currentQ[nextIdx], nextIdx);
-      return;
-    }
-
-    const nextIndex = curIdx + 1;
-    if (nextIndex < currentQ.length) {
-      await executePlayTrack(currentQ[nextIndex], nextIndex);
-    } else if (repMode === 'all') {
-      // Wrap back to beginning
-      await executePlayTrack(currentQ[0], 0);
-    } else {
-      // End of playlist
-      await playerService.stop();
-      setIsPlaying(false);
-      setPosition(0);
-    }
-  }, [executePlayTrack]);
-
-  const skipPrevious = useCallback(async () => {
-    const currentQ = queueRef.current;
-    const curIdx = queueIndexRef.current;
-    const repMode = repeatModeRef.current;
-
-    if (currentQ.length === 0) return;
-
-    // If played more than 3 seconds, replay the current song (standard music player UX)
-    if (position > 3) {
-      await playerService.seekTo(0);
-      setPosition(0);
-      return;
-    }
-
-    const prevIndex = curIdx - 1;
-    if (prevIndex >= 0) {
-      await executePlayTrack(currentQ[prevIndex], prevIndex);
-    } else if (repMode === 'all') {
-      // Wrap to last song
-      const lastIndex = currentQ.length - 1;
-      await executePlayTrack(currentQ[lastIndex], lastIndex);
-    } else {
-      // Restart current song
-      await playerService.seekTo(0);
-      setPosition(0);
-    }
-  }, [executePlayTrack, position]);
-
-  // Subscribe to audio player status updates
-  useEffect(() => {
-    playerService.initialize();
-
-    const unsubscribe = playerService.subscribe((status: PlaybackStatus) => {
-      setPosition(status.position);
-      positionRef.current = status.position;
-      if (status.duration > 0) {
-        setDuration(status.duration);
-      }
-      setIsPlaying(status.isPlaying);
-      setIsBuffering(status.isBuffering);
-
-      // Periodic session position persistence (every 10s while playing)
-      if (
-        status.isPlaying &&
-        currentTrackRef.current &&
-        Date.now() - lastSessionSaveRef.current > 10000
-      ) {
-        lastSessionSaveRef.current = Date.now();
-        saveSession({ position: status.position });
-      }
-
-      // Auto-advance on track completion
-      if (status.didJustFinish) {
-        skipNext();
-      }
+  const run = useCallback((action: string, fields?: Record<string, unknown>) => {
+    const task = pending.current.then(async () => {
+      const state = await nativePlaybackService.command(action, fields);
+      setSnapshot(state);
+      return state;
     });
+    pending.current = task.catch(() => {});
+    return task;
+  }, []);
 
-    return () => {
-      unsubscribe();
-    };
-  }, [skipNext, saveSession]);
-
-  const playTrack = useCallback(
-    async (track: Track, newQueue?: Track[]) => {
-      let targetQueue = newQueue || queueRef.current;
-
-      // If newQueue wasn't provided and current queue is empty, make a single-track queue
-      if (targetQueue.length === 0) {
-        targetQueue = [track];
-      }
-
-      setQueue(targetQueue);
-      queueRef.current = targetQueue;
-
-      const foundIndex = targetQueue.findIndex((t) => t.id === track.id);
-      const indexToSet = foundIndex !== -1 ? foundIndex : 0;
-
-      await executePlayTrack(track, indexToSet);
-    },
-    [executePlayTrack]
-  );
-
-  const playNext = useCallback(
-    async (track: Track) => {
-      const curQ = [...queueRef.current];
-      const curIdx = queueIndexRef.current;
-
-      if (curQ.length === 0 || curIdx === -1 || !currentTrackRef.current) {
-        await playTrack(track);
-        return;
-      }
-
-      // Splice track directly after the current playing track
-      curQ.splice(curIdx + 1, 0, track);
-      setQueue(curQ);
-      queueRef.current = curQ;
-      saveSession({ queue: curQ });
-
-      if (Platform.OS === 'android') {
-        ToastAndroid.show(`Playing next: ${track.title}`, ToastAndroid.SHORT);
-      }
-    },
-    [playTrack, saveSession]
-  );
-
-  const pause = useCallback(async () => {
-    await playerService.pause();
-    setIsPlaying(false);
-    saveSession({ position: positionRef.current });
-  }, [saveSession]);
-
-  const resume = useCallback(async () => {
+  const perform = useCallback(async (action: string, fields?: Record<string, unknown>) => {
     try {
-      if (!isAudioLoadedRef.current && currentTrackRef.current) {
-        await playerService.playTrack(currentTrackRef.current);
-        isAudioLoadedRef.current = true;
-        if (positionRef.current > 0) {
-          await playerService.seekTo(positionRef.current);
+      await run(action, fields);
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Playback command failed.';
+      Alert.alert('MuSyX playback', message);
+      throw failure;
+    }
+  }, [run]);
+
+  const command = useCallback(async (action: string, fields?: Record<string, unknown>) => {
+    try { await perform(action, fields); } catch { /* The player reports command errors. */ }
+  }, [perform]);
+
+  useEffect(() => {
+    if (!nativePlaybackService.available) return;
+    let mounted = true;
+    let reading = false;
+    const update = () => {
+      if (reading || !mounted || AppState.currentState === 'background') return;
+      reading = true;
+      run('snapshot').catch(console.warn).finally(() => { reading = false; });
+    };
+    const subscription = nativePlaybackService.subscribe(update);
+    const initialize = pending.current.then(async () => {
+      const state = await nativePlaybackService.command('snapshot');
+      const legacy = state.initialized ? null : await storageService.getPlaybackSession();
+      const recent = await storageService.getRecentlyPlayed();
+      if (!mounted) return;
+      if (legacy?.track) {
+        const entries = (legacy.queue?.length ? legacy.queue : [legacy.track]).filter((track) => /^(file|content):/.test(track.uri)).map(queueEntry);
+        const current = entries[legacy.queueIndex]?.track.id === legacy.track.id
+          ? entries[legacy.queueIndex] : entries.find(({ track }) => track.id === legacy.track.id);
+        if (entries.length) {
+          await nativePlaybackService.command('set', {
+            entries, currentId: current?.id, positionMs: Math.max(0, (legacy.position || 0) * 1000),
+            shuffle: legacy.isShuffle, repeat: legacy.repeatMode === 'one' ? 1 : legacy.repeatMode === 'all' ? 2 : 0,
+            play: false,
+          });
         }
-        setIsPlaying(true);
-      } else if (currentTrackRef.current) {
-        await playerService.resume();
-        setIsPlaying(true);
+        await storageService.clearPlaybackSession();
       }
-    } catch (err) {
-      console.error('[MuSyX Player] Failed to resume track:', err);
-      setIsPlaying(false);
-    }
-  }, []);
+      const next = recent.length ? await nativePlaybackService.command('migrateHistory', { recent }) : await nativePlaybackService.command('snapshot');
+      if (recent.length) await storageService.clearRecentlyPlayed();
+      if (mounted) setSnapshot(next);
+    });
+    pending.current = initialize.catch(console.warn);
+    let readingProgress = false;
+    let lastProgressRead = 0;
+    const readProgress = async (force = false) => {
+      if (!mounted || readingProgress || AppState.currentState !== 'active' || !progressListeners.size) return;
+      if (!force && !latestSnapshot.current.isPlaying && Date.now() - lastProgressRead < 1_000) return;
+      readingProgress = true;
+      lastProgressRead = Date.now();
+      try {
+        const value = await nativePlaybackService.progress();
+        if (mounted && value) setProgress(value);
+      } catch { /* The connection is retried on the next foreground update. */ }
+      finally { readingProgress = false; }
+    };
+    const timer = setInterval(() => void readProgress(), 300);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') { update(); void readProgress(true); }
+      if (state === 'background') void run('checkpoint').catch(console.warn).finally(() => {
+        if (AppState.currentState === 'background') nativePlaybackService.disconnect();
+      });
+    });
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+      appState.remove();
+      subscription?.remove();
+    };
+  }, [run]);
 
-  const togglePlayPause = useCallback(async () => {
-    if (isPlayingRef.current) {
-      await pause();
-    } else {
-      if (currentTrackRef.current) {
-        await resume();
-      } else if (queueRef.current.length > 0) {
-        // Start playing the first track in queue
-        await executePlayTrack(queueRef.current[0], 0);
-      }
+  useEffect(() => {
+    if (!nativePlaybackService.available || !scanStats || !snapshot.initialized || !latestSnapshot.current.entries.length) return;
+    const index = new Map(indexedTracks.map((track) => [track.id, track]));
+    const tracks = new Map<string, Track>();
+    for (const { track } of latestSnapshot.current.entries) {
+      const updated = index.get(track.id);
+      if (updated) tracks.set(updated.id, updated);
     }
-  }, [pause, resume, executePlayTrack]);
+    if (tracks.size) void run("reconcile", { tracks: [...tracks.values()] }).catch(console.warn);
+  }, [indexedTracks, scanStats, snapshot.initialized, run]);
 
-  const seekTo = useCallback(
-    async (seconds: number) => {
-      setPosition(seconds);
-      positionRef.current = seconds;
-      if (isAudioLoadedRef.current) {
-        await playerService.seekTo(seconds);
-      }
-      saveSession({ position: seconds });
+  const actions = useMemo(() => ({
+    playTrack: (track: Track, queue: Track[] = [track], shuffle = false) => {
+      const items = queue.length ? queue : [track];
+      const entries = (items.some((item) => item.id === track.id) ? items : [track, ...items]).map(queueEntry);
+      const currentId = entries.find((entry) => entry.track.id === track.id)?.id;
+      return command('set', { entries, currentId, shuffle });
     },
-    [saveSession]
-  );
+    playNext: (track: Track) => command('nextUp', { entry: queueEntry(track) }),
+    addToQueue: (track: Track) => command('append', { entry: queueEntry(track) }),
+    jumpToEntry: (id: string) => command('jump', { id }),
+    removeEntry: (id: string) => command('remove', { id }),
+    moveEntry: (id: string, targetId: string) => command('move', { id, beforeId: targetId }),
+    clearUpcoming: () => command('clearUpcoming'),
+    clearHistory: () => perform('clearHistory'),
+    reset: async () => {
+      await perform('reset');
+      await storageService.clearPlaybackSession();
+      setModalVisible(false);
+    },
+    setSleepTimer: (minutes: number) => command('sleep', { minutes }),
+    togglePlayPause: () => command('toggle'),
+    pause: () => command('pause'),
+    resume: () => command('resume'),
+    seekTo: (seconds: number) => command('seek', { positionMs: Math.round(seconds * 1000) }),
+    skipNext: () => command('next'),
+    skipPrevious: () => command('previous'),
+    cyclePlaybackMode: () => command('cycleMode'),
+    openModal: () => setModalVisible(true),
+    closeModal: () => setModalVisible(false),
+  }), [command, perform]);
 
-  const toggleRepeat = useCallback(() => {
-    setRepeatMode((prev) => {
-      const next: RepeatMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
-      repeatModeRef.current = next;
-      saveSession({ repeatMode: next });
-      return next;
-    });
-  }, [saveSession]);
+  const value = useMemo<PlayerContextType>(() => ({
+    ...actions,
+    ...snapshot,
+    currentEntryId: snapshot.currentId,
+    currentTrack: snapshot.entries.find((entry) => entry.id === snapshot.currentId)?.track ?? null,
+    playbackMode: snapshot.isShuffle ? 'shuffle' : snapshot.repeat === 1 ? 'one' : 'loop',
+    isModalVisible,
+  }), [actions, snapshot, isModalVisible]);
 
-  const toggleShuffle = useCallback(() => {
-    setIsShuffle((prev) => {
-      const next = !prev;
-      isShuffleRef.current = next;
-      saveSession({ isShuffle: next });
-      return next;
-    });
-  }, [saveSession]);
-
-  const cyclePlaybackMode = useCallback(() => {
-    if (isShuffleRef.current) {
-      // shuffle -> normal
-      setIsShuffle(false);
-      isShuffleRef.current = false;
-      setRepeatMode('all');
-      repeatModeRef.current = 'all';
-      saveSession({ isShuffle: false, repeatMode: 'all' });
-      if (Platform.OS === 'android') {
-        ToastAndroid.show('Normal', ToastAndroid.SHORT);
-      }
-    } else if (repeatModeRef.current === 'all') {
-      // normal -> loop 1 (repeat one)
-      setIsShuffle(false);
-      isShuffleRef.current = false;
-      setRepeatMode('one');
-      repeatModeRef.current = 'one';
-      saveSession({ isShuffle: false, repeatMode: 'one' });
-      if (Platform.OS === 'android') {
-        ToastAndroid.show('Loop 1', ToastAndroid.SHORT);
-      }
-    } else {
-      // loop 1 / other -> shuffle
-      setIsShuffle(true);
-      isShuffleRef.current = true;
-      setRepeatMode('all');
-      repeatModeRef.current = 'all';
-      saveSession({ isShuffle: true, repeatMode: 'all' });
-      if (Platform.OS === 'android') {
-        ToastAndroid.show('Shuffle', ToastAndroid.SHORT);
-      }
-    }
-  }, [saveSession]);
-
-  const openModal = useCallback(() => {
-    setIsModalVisible(true);
-  }, []);
-
-  const closeModal = useCallback(() => {
-    setIsModalVisible(false);
-  }, []);
-
-  return (
-    <PlayerContext.Provider
-      value={{
-        currentTrack,
-        isPlaying,
-        isBuffering,
-        position,
-        duration,
-        queue,
-        queueIndex,
-        repeatMode,
-        isShuffle,
-        isModalVisible,
-        playTrack,
-        playNext,
-        togglePlayPause,
-        pause,
-        resume,
-        seekTo,
-        skipNext,
-        skipPrevious,
-        toggleRepeat,
-        toggleShuffle,
-        cyclePlaybackMode,
-        openModal,
-        closeModal,
-      }}
-    >
-      {children}
-    </PlayerContext.Provider>
-  );
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
 
 export function usePlayer(): PlayerContextType {
   const context = useContext(PlayerContext);
-  if (!context) {
-    throw new Error('usePlayer must be used within a PlayerProvider');
-  }
+  if (!context) throw new Error('usePlayer must be used within a PlayerProvider');
   return context;
 }

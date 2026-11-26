@@ -19,6 +19,7 @@ interface ArtistsScreenProps {
   currentTrackId?: string | null;
   isPlaying?: boolean;
   hasMiniPlayer?: boolean;
+  isActive?: boolean;
   onActiveArtistChange?: (artistName: string | null) => void;
 }
 
@@ -32,9 +33,10 @@ export function ArtistsScreen({
   currentTrackId,
   isPlaying,
   hasMiniPlayer = false,
+  isActive = true,
   onActiveArtistChange,
 }: ArtistsScreenProps) {
-  const { tracks } = useAudioLibrary();
+  const { filteredTracks: tracks } = useAudioLibrary();
   const { playTrack } = usePlayer();
   const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
 
@@ -43,13 +45,13 @@ export function ArtistsScreen({
   }, [selectedArtist, onActiveArtistChange]);
 
   useEffect(() => {
-    if (!selectedArtist) return;
+    if (!isActive || !selectedArtist) return;
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedArtist(null);
       return true;
     });
     return () => backHandler.remove();
-  }, [selectedArtist]);
+  }, [isActive, selectedArtist]);
 
   // Group tracks by artist
   const artistGroups = useMemo<ArtistGroup[]>(() => {

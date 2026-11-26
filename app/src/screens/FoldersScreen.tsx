@@ -25,11 +25,14 @@ interface FoldersScreenProps {
   currentTrackId?: string | null;
   isPlaying?: boolean;
   hasMiniPlayer?: boolean;
+  isActive?: boolean;
   onActiveFolderChange?: (folderName: string | null) => void;
 }
 
 interface FolderGroup {
+  id: string;
   name: string;
+  path: string;
   tracks: Track[];
 }
 
@@ -38,10 +41,11 @@ export function FoldersScreen({
   currentTrackId,
   isPlaying,
   hasMiniPlayer = false,
+  isActive = true,
   onActiveFolderChange,
 }: FoldersScreenProps) {
   const { tracks, searchQuery } = useAudioLibrary();
-  const { playTrack, toggleShuffle } = usePlayer();
+  const { playTrack } = usePlayer();
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
 
   // Notify parent of active folder state (for hardware back press coordination)
@@ -51,7 +55,7 @@ export function FoldersScreen({
 
   // Intercept hardware back button when inside a specific folder
   useEffect(() => {
-    if (!selectedFolder) return;
+    if (!isActive || !selectedFolder) return;
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedFolder(null);
@@ -59,14 +63,14 @@ export function FoldersScreen({
     });
 
     return () => backHandler.remove();
-  }, [selectedFolder]);
+  }, [isActive, selectedFolder]);
 
   // Group all tracks by their device folder
   const folderGroups = useMemo<FolderGroup[]>(() => {
     const map = new Map<string, Track[]>();
 
     for (const track of tracks) {
-      const folder = track.folder || 'Music';
+      const folder = track.folderPath || track.folder || 'Music';
       const existing = map.get(folder);
       if (existing) {
         existing.push(track);
@@ -76,8 +80,8 @@ export function FoldersScreen({
     }
 
     return Array.from(map.entries())
-      .map(([name, folderTracks]) => ({
-        name,
+      .map(([id, folderTracks]) => ({
+        id, name: folderTracks[0].folder || "Music", path: id,
         tracks: folderTracks,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -89,7 +93,7 @@ export function FoldersScreen({
     const q = searchQuery.toLowerCase().trim();
     return folderGroups.filter(
       (fg) =>
-        fg.name.toLowerCase().includes(q) ||
+        fg.path.toLowerCase().includes(q) ||
         fg.tracks.some(
           (t) =>
             t.title.toLowerCase().includes(q) ||
@@ -101,7 +105,7 @@ export function FoldersScreen({
   // Get active folder tracks if a folder is selected
   const activeFolderGroup = useMemo(() => {
     if (!selectedFolder) return null;
-    return folderGroups.find((fg) => fg.name === selectedFolder) || null;
+    return folderGroups.find((fg) => fg.id === selectedFolder) || null;
   }, [selectedFolder, folderGroups]);
 
   // Filter songs in the currently selected folder by search
@@ -117,16 +121,12 @@ export function FoldersScreen({
   }, [activeFolderGroup, searchQuery]);
 
   const handlePlayAll = useCallback(() => {
-    if (!activeFolderGroup || activeFolderGroup.tracks.length === 0) return;
-    playTrack(activeFolderGroup.tracks[0], activeFolderGroup.tracks);
-  }, [activeFolderGroup, playTrack]);
+    if (displayedFolderTracks.length) void playTrack(displayedFolderTracks[0], displayedFolderTracks);
+  }, [displayedFolderTracks, playTrack]);
 
-  const handleShuffle = useCallback(() => {
-    if (!activeFolderGroup || activeFolderGroup.tracks.length === 0) return;
-    const shuffled = [...activeFolderGroup.tracks].sort(() => Math.random() - 0.5);
-    toggleShuffle();
-    playTrack(shuffled[0], shuffled);
-  }, [activeFolderGroup, toggleShuffle, playTrack]);
+  const handleShuffle = () => {
+    if (displayedFolderTracks.length) void playTrack(displayedFolderTracks[Math.floor(Math.random() * displayedFolderTracks.length)], displayedFolderTracks, true);
+  };
 
   // 1. Specific Folder Track Listing View
   if (selectedFolder && activeFolderGroup) {
@@ -185,7 +185,7 @@ export function FoldersScreen({
             <TrackListItem
               track={item}
               isPlaying={currentTrackId === item.id && isPlaying}
-              onPress={() => onSelectTrack?.(item, activeFolderGroup.tracks)}
+              onPress={() => onSelectTrack ? onSelectTrack(item, displayedFolderTracks) : void playTrack(item, displayedFolderTracks)}
             />
           )}
           ListEmptyComponent={
@@ -206,7 +206,7 @@ export function FoldersScreen({
     <View style={styles.container}>
       <FlatList
         data={filteredFolders}
-        keyExtractor={(item) => item.name}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={[
           styles.folderListContent,
           hasMiniPlayer && styles.listContentWithMiniPlayer,
@@ -214,7 +214,7 @@ export function FoldersScreen({
         renderItem={({ item }) => (
           <Card
             style={styles.folderCard}
-            onPress={() => setSelectedFolder(item.name)}
+            onPress={() => setSelectedFolder(item.id)}
             accessibilityLabel={`Folder ${item.name}, ${item.tracks.length} songs`}
           >
             <View style={styles.folderIconWrapper}>
@@ -226,7 +226,7 @@ export function FoldersScreen({
                 {item.name}
               </Text>
               <Text style={styles.folderMeta}>
-                {item.tracks.length} {item.tracks.length === 1 ? 'song' : 'songs'}
+                {item.path}
               </Text>
             </View>
 

@@ -16,8 +16,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react-native';
-import { useAudioLibrary } from '@/hooks';
-import { storageService } from '@/services';
+import { useAudioLibrary, usePlayer } from '@/hooks';
 import { theme } from '@/theme';
 
 interface SettingsScreenProps {
@@ -26,6 +25,8 @@ interface SettingsScreenProps {
 
 export function SettingsScreen({ hasMiniPlayer = false }: SettingsScreenProps) {
   const { tracks, loading, refreshing, rescan, scanStats } = useAudioLibrary();
+
+  const { reset } = usePlayer();
 
   const handleClearSession = () => {
     Alert.alert(
@@ -37,8 +38,7 @@ export function SettingsScreen({ hasMiniPlayer = false }: SettingsScreenProps) {
           text: 'Reset',
           style: 'destructive',
           onPress: async () => {
-            await storageService.clearPlaybackSession();
-            Alert.alert('Session Cleared', 'Playback session has been reset.');
+            try { await reset(); } catch { /* The player reports reset errors. */ }
           },
         },
       ]

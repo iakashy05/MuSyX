@@ -4,27 +4,31 @@ import { Dialog, Input } from '@/components/ui';
 interface CreatePlaylistModalProps {
   visible: boolean;
   onClose: () => void;
-  onCreate: (name: string) => void;
+  onCreate: (name: string) => void | Promise<unknown>;
+  initialName?: string;
 }
 
 export function CreatePlaylistModal({
   visible,
   onClose,
   onCreate,
+  initialName,
 }: CreatePlaylistModalProps) {
   const [playlistName, setPlaylistName] = useState('');
 
   useEffect(() => {
     if (visible) {
-      setPlaylistName('');
+      setPlaylistName(initialName || '');
     }
-  }, [visible]);
+  }, [visible, initialName]);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     const trimmed = playlistName.trim();
     if (trimmed) {
-      onCreate(trimmed);
-      onClose();
+      try {
+        await onCreate(trimmed);
+        onClose();
+      } catch { /* The playlist provider reports save errors. */ }
     }
   };
 
@@ -32,10 +36,10 @@ export function CreatePlaylistModal({
     <Dialog
       visible={visible}
       onClose={onClose}
-      title="New Playlist"
+      title={initialName ? "Rename Playlist" : "New Playlist"}
       description="Give your collection a memorable name"
       cancelText="Cancel"
-      confirmText="Create"
+      confirmText={initialName ? "Save" : "Create"}
       confirmVariant="primary"
       onConfirm={handleConfirm}
     >

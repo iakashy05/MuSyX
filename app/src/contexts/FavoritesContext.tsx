@@ -4,8 +4,10 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useRef,
   ReactNode,
 } from 'react';
+import { Alert } from 'react-native';
 import { storageService } from '@/services';
 import { Track } from '@/types';
 
@@ -22,12 +24,16 @@ const FavoritesContext = createContext<FavoritesContextType | null>(null);
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
+  const current = useRef(new Set<string>());
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
+
   // Load persisted favorites on mount
   useEffect(() => {
     let mounted = true;
-    storageService.getFavoriteIds().then((ids) => {
+    pending.current = storageService.getFavoriteIds().then((ids) => {
       if (mounted) {
-        setFavoriteIds(new Set(ids));
+        current.current = new Set(ids);
+        setFavoriteIds(current.current);
       }
     });
     return () => {
@@ -43,17 +49,16 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleFavorite = useCallback(async (trackId: string) => {
-    setFavoriteIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(trackId)) {
-        next.delete(trackId);
-      } else {
-        next.add(trackId);
-      }
-      // Asynchronously persist
-      storageService.saveFavoriteIds(Array.from(next));
-      return next;
+    const task = pending.current.then(async () => {
+      const next = new Set(current.current);
+      if (next.has(trackId)) next.delete(trackId);
+      else next.add(trackId);
+      await storageService.saveFavoriteIds(Array.from(next));
+      current.current = next;
+      setFavoriteIds(next);
     });
+    pending.current = task.catch(() => Alert.alert('Favorites', 'Could not save favorites.'));
+    await pending.current;
   }, []);
 
   const filterFavorites = useCallback(

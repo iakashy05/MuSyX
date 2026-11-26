@@ -1,47 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { StyleSheet, View, Text, Pressable, Image } from 'react-native';
 import { Play, Pause, SkipForward, Music } from 'lucide-react-native';
-import { usePlayer } from '@/hooks';
-import { artworkService } from '@/services';
+import { usePlayer, usePlaybackProgress } from '@/hooks';
+import { useTrackArtwork } from '@/hooks/useTrackArtwork';
+import { feedback } from '@/services/nativePlaybackService';
 import { theme } from '@/theme';
 
 export function MiniPlayer() {
   const {
     currentTrack,
     isPlaying,
-    position,
-    duration,
+    currentEntryId,
+    error,
     togglePlayPause,
     skipNext,
     openModal,
   } = usePlayer();
 
-  const [imgError, setImgError] = useState(false);
-  const [miniArtwork, setMiniArtwork] = useState<string | null>(currentTrack?.artworkUri || null);
-
-  useEffect(() => {
-    setImgError(false);
-    setMiniArtwork(currentTrack?.artworkUri || null);
-
-    if (currentTrack?.artworkUri) {
-      return;
-    }
-
-    let isMounted = true;
-    if (artworkService.isAvailable() && currentTrack?.uri) {
-      artworkService.getArtwork(currentTrack.uri).then((art) => {
-        if (isMounted) {
-          setMiniArtwork(art || null);
-          if (art && currentTrack) {
-            currentTrack.artworkUri = art;
-          }
-        }
-      });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [currentTrack?.id, currentTrack?.artworkUri, currentTrack?.uri]);
+  const { artwork: miniArtwork, onArtworkError } = useTrackArtwork(currentTrack);
+  const progress = usePlaybackProgress();
+  const position = progress.entryId === currentEntryId ? progress.position : 0;
+  const duration = progress.entryId === currentEntryId ? progress.duration : 0;
 
   if (!currentTrack) {
     return null;
@@ -49,15 +28,15 @@ export function MiniPlayer() {
 
   const progressPercent =
     duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
-  const showArtwork = !!miniArtwork && !imgError;
+  const showArtwork = !!miniArtwork;
 
   return (
     <View style={styles.outerContainer}>
       <Pressable
         style={({ pressed }) => [styles.container, pressed && styles.containerPressed]}
-        onPress={openModal}
+        onPress={() => { feedback(); openModal(); }}
         accessibilityRole="button"
-        accessibilityLabel={`Now playing ${currentTrack.title} by ${currentTrack.artist}. Tap to open full player.`}
+        accessibilityLabel={`Now playing ${currentTrack.title} by ${error || currentTrack.artist}. Tap to open full player.`}
       >
         {/* Top Progress Line */}
         <View style={styles.progressTrack}>
@@ -72,7 +51,7 @@ export function MiniPlayer() {
                 source={{ uri: miniArtwork }}
                 style={styles.artworkImage}
                 resizeMode="cover"
-                onError={() => setImgError(true)}
+                onError={onArtworkError}
               />
             ) : (
               <Music size={20} color={theme.colors.primary} />
@@ -96,7 +75,8 @@ export function MiniPlayer() {
               style={({ pressed }) => [styles.playButton, pressed && styles.playButtonPressed]}
               onPress={(e) => {
                 e.stopPropagation?.();
-                togglePlayPause();
+                feedback();
+                void togglePlayPause();
               }}
               hitSlop={8}
               accessibilityRole="button"
@@ -114,7 +94,8 @@ export function MiniPlayer() {
               style={({ pressed }) => [styles.skipButton, pressed && styles.skipButtonPressed]}
               onPress={(e) => {
                 e.stopPropagation?.();
-                skipNext();
+                feedback();
+                void skipNext();
               }}
               hitSlop={8}
               accessibilityRole="button"

@@ -165,10 +165,19 @@ export async function scanAudioFiles(options?: {
   const tracks: Track[] = [];
 
   try {
+    const indexed = await artworkService.scanLocalAudio();
+    if (indexed) {
+      const tracks = indexed.filter((track) => !track.duration || track.duration >= minDuration).map((track) => {
+        const fallback = parseTrackName(track.filename);
+        return { ...track, title: track.title || fallback.title, artist: track.artist || fallback.artist, extension: fallback.extension };
+      });
+      return { tracks, count: tracks.length, scanDurationMs: Date.now() - startTime };
+    }
+
     let hasNextPage = true;
     let endCursor: string | undefined = undefined;
 
-    while (hasNextPage && tracks.length < 3000) {
+    while (hasNextPage) {
       const page = await MediaLibrary.getAssetsAsync({
         mediaType: 'audio',
         first: 500,
@@ -177,9 +186,7 @@ export async function scanAudioFiles(options?: {
       });
 
       for (const asset of page.assets) {
-        // duration is in seconds in the legacy API, but guard against ms values
-        const rawDurationSec =
-          asset.duration > 1000 ? Math.round(asset.duration / 1000) : Math.round(asset.duration || 0);
+        const rawDurationSec = asset.duration || 0;
 
         if (rawDurationSec > 0 && rawDurationSec < minDuration) {
           continue; // Skip short notification / ringtone clips
@@ -215,31 +222,13 @@ export async function scanAudioFiles(options?: {
       }
 
       hasNextPage = page.hasNextPage;
+      if (hasNextPage && (!page.endCursor || page.endCursor === endCursor)) break;
       endCursor = page.endCursor;
     }
 
-    // Validate physical existence and extract real embedded artwork via native MuSyXArtwork
-    let validTracks = tracks;
-    if (artworkService.isAvailable() && tracks.length > 0) {
-      try {
-        const uris = tracks.map((t) => t.uri);
-        const { validUris, artworks } = await artworkService.scanAndValidateTracks(uris);
-        const validSet = new Set(validUris);
-
-        validTracks = tracks.filter((t) => validSet.has(t.uri));
-        for (const track of validTracks) {
-          if (artworks[track.uri]) {
-            track.artworkUri = artworks[track.uri];
-          }
-        }
-      } catch (artErr) {
-        console.warn('[MuSyX Scanner] Artwork/file validation warning:', artErr);
-      }
-    }
-
     return {
-      tracks: validTracks,
-      count: validTracks.length,
+      tracks,
+      count: tracks.length,
       scanDurationMs: Date.now() - startTime,
     };
   } catch (err) {

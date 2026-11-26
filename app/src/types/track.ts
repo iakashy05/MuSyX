@@ -6,6 +6,10 @@ export interface Track {
   artist: string;
   album?: string;
   albumId?: string;
+  albumArtist?: string;
+  discNumber?: number;
+  trackNumber?: number;
+  folderPath?: string;
   artworkUri?: string;
   folder?: string;
   duration: number; // in seconds
@@ -36,3 +40,12 @@ export interface Playlist {
   createdAt: number;
   updatedAt: number;
 }
+
+export interface LibrarySettings {
+  sortOption: TrackSortOption;
+  sortDirection: SortDirection;
+  excludedFolders: string[];
+  hideShortClips?: boolean;
+}
+
+export type TrackMetadata = Pick<Track, "title" | "artist" | "album">;

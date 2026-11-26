@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   StyleSheet,
   Text,
@@ -21,7 +21,7 @@ import {
 import { ModalSheet, IconButton } from '@/components/ui';
 import { Track } from '@/types';
 import { useFavorites, usePlayer } from '@/hooks';
-import { artworkService } from '@/services';
+import { useTrackArtwork } from '@/hooks/useTrackArtwork';
 import { theme } from '@/theme';
 
 export interface TrackActionOptions {
@@ -45,36 +45,14 @@ export function TrackActionModal({
   onOpenAddToPlaylist,
   onOpenDetails,
 }: TrackActionModalProps) {
-  const { playNext } = usePlayer();
+  const { playNext, addToQueue } = usePlayer();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const [artworkUri, setArtworkUri] = useState<string | null>(null);
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    if (!track) return;
-    setImgError(false);
-    setArtworkUri(track.artworkUri || null);
-
-    if (track.artworkUri) return;
-
-    let mounted = true;
-    if (artworkService.isAvailable() && track.uri) {
-      artworkService.getArtwork(track.uri).then((art) => {
-        if (mounted && art) {
-          setArtworkUri(art);
-          track.artworkUri = art;
-        }
-      });
-    }
-    return () => {
-      mounted = false;
-    };
-  }, [track]);
+  const { artwork: artworkUri, onArtworkError } = useTrackArtwork(visible ? track : null);
 
   if (!track) return null;
 
   const isFav = isFavorite(track.id);
-  const showArtwork = !!artworkUri && !imgError;
+  const showArtwork = !!artworkUri;
 
   const handlePlayNext = async () => {
     onClose();
@@ -117,7 +95,7 @@ export function TrackActionModal({
               source={{ uri: artworkUri! }}
               style={styles.artworkImage}
               resizeMode="cover"
-              onError={() => setImgError(true)}
+              onError={onArtworkError}
             />
           ) : (
             <Music size={22} color={theme.colors.textMuted} />
@@ -161,7 +139,21 @@ export function TrackActionModal({
           </View>
         </Pressable>
 
-        {/* 2. Add to Playlist... */}
+        <Pressable
+          style={({ pressed }) => [styles.actionItem, pressed && styles.actionItemPressed]}
+          onPress={() => { onClose(); void addToQueue(track); }}
+          accessibilityRole="button"
+        >
+          <View style={[styles.actionIconBox, styles.blueIconBox]}>
+            <ListPlus size={20} color={theme.colors.primary} />
+          </View>
+          <View style={styles.actionTextContainer}>
+            <Text style={styles.actionTitle}>Add to Queue</Text>
+            <Text style={styles.actionSubtitle}>Append to upcoming songs</Text>
+          </View>
+        </Pressable>
+
+        {/* Add to Playlist */}
         <Pressable
           style={({ pressed }) => [styles.actionItem, pressed && styles.actionItemPressed]}
           onPress={handleAddToPlaylist}

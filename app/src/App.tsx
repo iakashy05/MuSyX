@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -18,6 +18,9 @@ import {
 import { usePlayer } from '@/hooks';
 import {
   MyMusyxScreen,
+  FavoritesScreen,
+  PlaylistsScreen,
+  RecentScreen,
   DownloadsScreen,
   PlayerModal,
 } from '@/screens';
@@ -27,67 +30,77 @@ import {
   RootTabType,
   ProfileDrawer,
 } from '@/components';
+import type { CollectionRoute } from '@/screens/MyMusyxScreen';
+import { CollectionHeader } from '@/components/navigation/CollectionHeader';
+import { feedback } from '@/services/nativePlaybackService';
 import { Track } from '@/types';
 import { theme } from '@/theme';
 
 function AppContent() {
-  const [tabHistory, setTabHistory] = useState<RootTabType[]>(['myMusyx']);
-  const activeTab = tabHistory[tabHistory.length - 1];
+  const [collection, setCollection] = useState<CollectionRoute | null>(null);
+  const [playlistId, setPlaylistId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<RootTabType>('myMusyx');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { currentTrack, isPlaying, playTrack, isModalVisible, closeModal } = usePlayer();
   const lastBackPressRef = useRef<number>(0);
 
-  const handleSelectTab = useCallback((newTab: RootTabType) => {
-    setTabHistory((prev) => {
-      if (prev[prev.length - 1] === newTab) return prev;
-      return [...prev, newTab];
-    });
-  }, []);
+  const closeCollection = () => { setPlaylistId(null); setCollection(null); };
 
   // Layered Android hardware back button handler
-  useEffect(() => {
-    const onBackPress = () => {
-      // 1. If full player modal is open, dismiss it
-      if (isModalVisible) {
-        closeModal();
-        return true;
-      }
-
-      // 2. If profile drawer is open, close it
-      if (isProfileOpen) {
-        setIsProfileOpen(false);
-        return true;
-      }
-
-      // 3. If on secondary tab in history (e.g. My Music -> Downloads), go back to previous tab
-      if (tabHistory.length > 1) {
-        setTabHistory((prev) => prev.slice(0, prev.length - 1));
-        return true;
-      }
-
-      // 4. On root screen, require double-tap back within 2 seconds to exit
-      const now = Date.now();
-      if (now - lastBackPressRef.current < 2000) {
-        BackHandler.exitApp();
-        return true;
-      }
-
-      lastBackPressRef.current = now;
-      if (Platform.OS === 'android') {
-        ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
-      }
+  const backAction = useRef<() => boolean>(() => false);
+  backAction.current = () => {
+    // 1. If full player modal is open, dismiss it
+    if (isModalVisible) {
+      closeModal();
       return true;
-    };
+    }
 
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    // 2. If profile drawer is open, close it
+    if (isProfileOpen) {
+      setIsProfileOpen(false);
+      return true;
+    }
+
+    if (collection === "playlists" && playlistId) {
+      setPlaylistId(null);
+      return true;
+    }
+
+    if (collection) {
+      closeCollection();
+      return true;
+    }
+
+    // Return from Downloads to My Music.
+    if (activeTab !== "myMusyx") {
+      setActiveTab("myMusyx");
+      return true;
+    }
+
+    // 4. On root screen, require double-tap back within 2 seconds to exit
+    const now = Date.now();
+    if (now - lastBackPressRef.current < 2000) {
+      BackHandler.exitApp();
+      return true;
+    }
+
+    lastBackPressRef.current = now;
+    if (Platform.OS === 'android') {
+      ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+    }
+    return true;
+  };
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => backAction.current());
     return () => subscription.remove();
-  }, [isModalVisible, closeModal, isProfileOpen, tabHistory]);
+  }, []);
 
   const handleSelectTrack = (track: Track, queue?: Track[]) => {
     playTrack(track, queue);
   };
 
   const hasMini = !!currentTrack;
+  const collectionProps = { onSelectTrack: handleSelectTrack, currentTrackId: currentTrack?.id, isPlaying, hasMiniPlayer: hasMini };
 
   return (
     <View style={styles.container}>
@@ -96,8 +109,10 @@ function AppContent() {
       {/* Primary Tab Viewport with Keep-Alive State (2 Tabs: My Music & Downloads) */}
       <View style={styles.screenContainer}>
         {/* My Music Tab (Core Offline Hub: Songs, Quick Cards, Folders, Playlists, Favorites, Recent) */}
-        <View style={[styles.screenWrapper, activeTab !== 'myMusyx' && styles.screenHidden]}>
+        <View style={[styles.screenWrapper, (activeTab !== 'myMusyx' || collection !== null) && styles.screenHidden]}>
           <MyMusyxScreen
+            isVisible={activeTab === "myMusyx" && collection === null}
+            onOpenCollection={(route) => { feedback(); setCollection(route); }}
             onSelectTrack={handleSelectTrack}
             currentTrackId={currentTrack?.id ?? null}
             isPlaying={isPlaying}
@@ -105,6 +120,17 @@ function AppContent() {
             onOpenProfile={() => setIsProfileOpen(true)}
           />
         </View>
+
+        {collection === "favorites" && <View style={styles.screenWrapper}>
+          <CollectionHeader title="Favourites" onBack={closeCollection} />
+          <FavoritesScreen {...collectionProps} onNavigateToLibrary={closeCollection} />
+        </View>}
+        {collection === "playlists" && <PlaylistsScreen {...collectionProps} onBack={closeCollection}
+          selectedPlaylistId={playlistId} onSelectPlaylist={setPlaylistId} />}
+        {collection === "recent" && <View style={styles.screenWrapper}>
+          <CollectionHeader title="Recent" onBack={closeCollection} />
+          <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />
+        </View>}
 
         {/* Downloads Tab (Python Downloader Backend Hub) */}
         <View style={[styles.screenWrapper, activeTab !== 'downloads' && styles.screenHidden]}>
@@ -119,7 +145,7 @@ function AppContent() {
       {hasMini && <MiniPlayer />}
 
       {/* Sleek 2-Tab Bottom Navigation Bar (My Music | Downloads) */}
-      <BottomTabBar activeTab={activeTab} onSelectTab={handleSelectTab} />
+      {!collection && <BottomTabBar activeTab={activeTab} onSelectTab={setActiveTab} />}
 
       {/* Profile Side Drawer with Settings Tab */}
       <ProfileDrawer isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />

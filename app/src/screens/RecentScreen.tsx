@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,8 +7,7 @@ import {
   Pressable,
 } from 'react-native';
 import { Clock, Play, Shuffle } from 'lucide-react-native';
-import { usePlayer } from '@/hooks';
-import { storageService } from '@/services';
+import { useAudioLibrary, usePlayer } from '@/hooks';
 import { TrackListItem } from '@/components/library';
 import { EmptyState } from '@/components/ui';
 import { Track } from '@/types';
@@ -29,24 +28,15 @@ export function RecentScreen({
   hasMiniPlayer = false,
   onNavigateToSongs,
 }: RecentScreenProps) {
-  const { playTrack, toggleShuffle } = usePlayer();
-  const [recentTracks, setRecentTracks] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const loadRecent = useCallback(async () => {
-    try {
-      const items = await storageService.getRecentlyPlayed();
-      setRecentTracks(items);
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadRecent();
-  }, [currentTrackId, loadRecent]);
+  const { playTrack, recent } = usePlayer();
+  const { tracks, loading } = useAudioLibrary();
+  const recentTracks = useMemo(() => {
+    const available = new Map(tracks.map((track) => [track.id, track]));
+    return recent.flatMap((saved) => {
+      const track = available.get(saved.id);
+      return track ? [track] : [];
+    });
+  }, [recent, tracks]);
 
   const handlePlayAll = () => {
     if (recentTracks.length === 0) return;
@@ -58,14 +48,7 @@ export function RecentScreen({
   };
 
   const handleShuffleAll = () => {
-    if (recentTracks.length === 0) return;
-    const shuffled = [...recentTracks].sort(() => Math.random() - 0.5);
-    toggleShuffle();
-    if (onSelectTrack) {
-      onSelectTrack(shuffled[0], shuffled);
-    } else {
-      playTrack(shuffled[0], shuffled);
-    }
+    if (recentTracks.length) void playTrack(recentTracks[Math.floor(Math.random() * recentTracks.length)], recentTracks, true);
   };
 
   return (

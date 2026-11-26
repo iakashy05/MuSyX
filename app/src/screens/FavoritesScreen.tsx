@@ -1,12 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   FlatList,
   Pressable,
+  TextInput,
 } from 'react-native';
-import { Heart, Play, Shuffle, Music, Search, X } from 'lucide-react-native';
+import { Heart, Play, Shuffle, Music, Search } from 'lucide-react-native';
 import { useAudioLibrary, useFavorites, usePlayer } from '@/hooks';
 import { TrackListItem } from '@/components/library';
 import { Track } from '@/types';
@@ -29,7 +30,7 @@ export function FavoritesScreen({
 }: FavoritesScreenProps) {
   const { tracks } = useAudioLibrary();
   const { filterFavorites } = useFavorites();
-  const { playTrack, toggleShuffle } = usePlayer();
+  const { playTrack } = usePlayer();
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -50,23 +51,16 @@ export function FavoritesScreen({
   }, [favoriteTracks, searchQuery]);
 
   const handlePlayAll = () => {
-    if (favoriteTracks.length === 0) return;
+    if (displayedTracks.length === 0) return;
     if (onSelectTrack) {
-      onSelectTrack(favoriteTracks[0], favoriteTracks);
+      onSelectTrack(displayedTracks[0], displayedTracks);
     } else {
-      playTrack(favoriteTracks[0], favoriteTracks);
+      playTrack(displayedTracks[0], displayedTracks);
     }
   };
 
   const handleShuffleAll = () => {
-    if (favoriteTracks.length === 0) return;
-    const shuffled = [...favoriteTracks].sort(() => Math.random() - 0.5);
-    toggleShuffle();
-    if (onSelectTrack) {
-      onSelectTrack(shuffled[0], shuffled);
-    } else {
-      playTrack(shuffled[0], shuffled);
-    }
+    if (displayedTracks.length) void playTrack(displayedTracks[Math.floor(Math.random() * displayedTracks.length)], displayedTracks, true);
   };
 
   const renderHeader = () => {
@@ -74,7 +68,6 @@ export function FavoritesScreen({
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View>
-            <Text style={styles.title}>Favorites</Text>
             <Text style={styles.subtitle}>
               {favoriteTracks.length} {favoriteTracks.length === 1 ? 'song' : 'songs'} saved
             </Text>
@@ -107,15 +100,12 @@ export function FavoritesScreen({
         )}
 
         {/* Search bar inside favorites (if more than 4 songs) */}
-        {favoriteTracks.length > 4 && (
+        {(favoriteTracks.length > 4 || !!searchQuery) && (
           <View style={styles.searchContainer}>
             <Search size={16} color={theme.colors.textMuted} />
-            <Text
-              style={styles.searchPlaceholder}
-              numberOfLines={1}
-            >
-              Search {favoriteTracks.length} favorites...
-            </Text>
+            <TextInput style={styles.searchPlaceholder} value={searchQuery} onChangeText={setSearchQuery}
+              placeholder="Search favourites" placeholderTextColor={theme.colors.textMuted}
+              accessibilityLabel="Search favourites" autoCorrect={false} />
           </View>
         )}
       </View>
@@ -128,11 +118,11 @@ export function FavoritesScreen({
         <View style={styles.emptyIconContainer}>
           <Heart size={44} color={theme.colors.primary} />
         </View>
-        <Text style={styles.emptyTitle}>No Favorites Yet</Text>
-        <Text style={styles.emptyDescription}>
+        <Text style={styles.emptyTitle}>{searchQuery.trim() ? "No matches" : "No favourites yet"}</Text>
+        {!searchQuery.trim() && <Text style={styles.emptyDescription}>
           Tap the heart icon on any song in your library or the now playing screen to build your collection.
-        </Text>
-        {onNavigateToLibrary && (
+        </Text>}
+        {!searchQuery.trim() && onNavigateToLibrary && (
           <Pressable
             style={({ pressed }) => [styles.exploreButton, pressed && styles.buttonPressed]}
             onPress={onNavigateToLibrary}

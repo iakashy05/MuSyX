@@ -19,10 +19,12 @@ interface AlbumsScreenProps {
   currentTrackId?: string | null;
   isPlaying?: boolean;
   hasMiniPlayer?: boolean;
+  isActive?: boolean;
   onActiveAlbumChange?: (albumName: string | null) => void;
 }
 
 interface AlbumGroup {
+  id: string;
   name: string;
   artist: string;
   tracks: Track[];
@@ -33,9 +35,10 @@ export function AlbumsScreen({
   currentTrackId,
   isPlaying,
   hasMiniPlayer = false,
+  isActive = true,
   onActiveAlbumChange,
 }: AlbumsScreenProps) {
-  const { tracks } = useAudioLibrary();
+  const { filteredTracks: tracks } = useAudioLibrary();
   const { playTrack } = usePlayer();
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
 
@@ -44,35 +47,36 @@ export function AlbumsScreen({
   }, [selectedAlbum, onActiveAlbumChange]);
 
   useEffect(() => {
-    if (!selectedAlbum) return;
+    if (!isActive || !selectedAlbum) return;
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelectedAlbum(null);
       return true;
     });
     return () => backHandler.remove();
-  }, [selectedAlbum]);
+  }, [isActive, selectedAlbum]);
 
   // Group tracks by album
   const albumGroups = useMemo<AlbumGroup[]>(() => {
     const map = new Map<string, Track[]>();
     for (const track of tracks) {
-      const album = (track.album || 'Unknown Album').trim();
+      const album = track.albumId || [track.albumArtist || track.artist, track.album || 'Unknown Album'].join('\u0000');
       const list = map.get(album) || [];
       list.push(track);
       map.set(album, list);
     }
     return Array.from(map.entries())
-      .map(([name, tList]) => ({
-        name,
-        artist: tList[0]?.artist || 'Unknown Artist',
-        tracks: tList,
+      .map(([id, tList]) => ({
+        id, name: tList[0].album || 'Unknown Album',
+        artist: tList[0].albumArtist || tList[0].artist,
+        tracks: tList.sort((a, b) => (a.discNumber || 1) - (b.discNumber || 1) ||
+          (a.trackNumber || Number.MAX_SAFE_INTEGER) - (b.trackNumber || Number.MAX_SAFE_INTEGER) || a.title.localeCompare(b.title)),
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [tracks]);
 
   const activeAlbumGroup = useMemo(() => {
     if (!selectedAlbum) return null;
-    return albumGroups.find((g) => g.name === selectedAlbum) || null;
+    return albumGroups.find((g) => g.id === selectedAlbum) || null;
   }, [selectedAlbum, albumGroups]);
 
   // If inside an album's songs
@@ -124,11 +128,11 @@ export function AlbumsScreen({
     <View style={styles.container}>
       <FlatList
         data={albumGroups}
-        keyExtractor={(item) => item.name}
+        keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Pressable
             style={({ pressed }) => [styles.albumRow, pressed && styles.albumRowPressed]}
-            onPress={() => setSelectedAlbum(item.name)}
+            onPress={() => setSelectedAlbum(item.id)}
             accessibilityRole="button"
             accessibilityLabel={`Album ${item.name}`}
           >

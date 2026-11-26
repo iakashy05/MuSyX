@@ -22,6 +22,7 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(app.musyx.player.artwork.ArtworkPackage())
+          add(app.musyx.player.playback.PlaybackPackage())
         }
     )
   }

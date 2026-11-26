@@ -1,1 +1,1 @@
-export { usePlayer, type PlayerContextType } from '../contexts/PlayerContext';
+export { usePlayer, usePlaybackProgress, type PlayerContextType } from '../contexts/PlayerContext';

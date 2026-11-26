@@ -1,209 +1,126 @@
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  ReactNode,
-} from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { Alert } from 'react-native';
 import { storageService } from '@/services';
-import { Playlist } from '@/types';
+import type { Playlist } from '@/types';
 
 export interface PlaylistsContextType {
   playlists: Playlist[];
   playlistsCount: number;
   isLoading: boolean;
-  createPlaylist: (name: string, description?: string) => Promise<Playlist>;
-  deletePlaylist: (playlistId: string) => Promise<void>;
-  renamePlaylist: (playlistId: string, newName: string) => Promise<void>;
-  addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<boolean>;
-  removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>;
-  toggleTrackInPlaylist: (playlistId: string, trackId: string) => Promise<boolean>;
-  isTrackInPlaylist: (playlistId: string, trackId: string) => boolean;
-  getPlaylist: (playlistId: string) => Playlist | undefined;
-  refreshPlaylists: () => Promise<void>;
+  createPlaylist(name: string, description?: string, trackIds?: string[]): Promise<Playlist>;
+  deletePlaylist(playlistId: string): Promise<void>;
+  renamePlaylist(playlistId: string, name: string): Promise<void>;
+  addTrackToPlaylist(playlistId: string, trackId: string): Promise<boolean>;
+  removeTrackFromPlaylist(playlistId: string, trackId: string): Promise<void>;
+  moveTrack(playlistId: string, trackId: string, targetId: string): Promise<void>;
+  toggleTrackInPlaylist(playlistId: string, trackId: string): Promise<boolean>;
+  isTrackInPlaylist(playlistId: string, trackId: string): boolean;
+  getPlaylist(playlistId: string): Playlist | undefined;
+  refreshPlaylists(): Promise<void>;
 }
 
 const PlaylistsContext = createContext<PlaylistsContextType | null>(null);
 
 export function PlaylistsProvider({ children }: { children: ReactNode }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setLoading] = useState(true);
+  const current = useRef<Playlist[]>([]);
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
 
-  const refreshPlaylists = useCallback(async () => {
-    try {
-      const data = await storageService.getPlaylists();
-      setPlaylists(data || []);
-    } catch (err) {
-      console.warn('[MuSyX Playlists] Failed to load playlists:', err);
-    } finally {
-      setIsLoading(false);
-    }
+  const refreshPlaylists = useCallback(() => {
+    const task = pending.current.then(async () => {
+      current.current = await storageService.getPlaylists();
+      setPlaylists(current.current);
+      setLoading(false);
+    });
+    pending.current = task.catch(console.warn);
+    return task;
   }, []);
 
-  useEffect(() => {
-    refreshPlaylists();
-  }, [refreshPlaylists]);
+  useEffect(() => { void refreshPlaylists(); }, [refreshPlaylists]);
 
-  const createPlaylist = useCallback(
-    async (name: string, description?: string): Promise<Playlist> => {
-      const trimmed = name.trim();
-      const newPlaylist: Playlist = {
-        id: `playlist-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        name: trimmed,
-        description: description?.trim() || undefined,
-        trackIds: [],
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+  const change = useCallback((update: (all: Playlist[]) => Playlist[]) => {
+    const task = pending.current.then(async () => {
+      const data = update(current.current);
+      await storageService.savePlaylists(data);
+      current.current = data;
+      setPlaylists(data);
+      return true;
+    }).catch((failure) => {
+      Alert.alert('Playlists', failure instanceof Error ? failure.message : 'Could not save the playlist.');
+      return false;
+    });
+    pending.current = task;
+    return task;
+  }, []);
+
+  const updatePlaylist = (id: string, update: (playlist: Playlist) => Playlist) =>
+    change((all) => all.map((playlist) => playlist.id === id ? { ...update(playlist), updatedAt: Date.now() } : playlist));
+
+  const getPlaylist = (id: string) => playlists.find((playlist) => playlist.id === id);
+
+  const value: PlaylistsContextType = {
+    playlists,
+    playlistsCount: playlists.length,
+    isLoading,
+    refreshPlaylists,
+    getPlaylist,
+    isTrackInPlaylist: (id, trackId) => getPlaylist(id)?.trackIds.includes(trackId) ?? false,
+    async createPlaylist(name, description, trackIds = []) {
+      const now = Date.now();
+      const playlist: Playlist = {
+        id: `playlist-${now}-${Math.random().toString(36).slice(2, 9)}`,
+        name: name.trim(), description: description?.trim(), trackIds: Array.from(new Set(trackIds)), createdAt: now, updatedAt: now,
       };
-
-      const updated = [newPlaylist, ...playlists];
-      setPlaylists(updated);
-      await storageService.savePlaylists(updated);
-      return newPlaylist;
+      const saved = playlist.name && await change((all) => [playlist, ...all]);
+      if (!saved) throw new Error('Playlist could not be created.');
+      return playlist;
     },
-    [playlists]
-  );
-
-  const deletePlaylist = useCallback(
-    async (playlistId: string): Promise<void> => {
-      const updated = playlists.filter((p) => p.id !== playlistId);
-      setPlaylists(updated);
-      await storageService.savePlaylists(updated);
+    async deletePlaylist(id) {
+      await change((all) => all.filter((playlist) => playlist.id !== id));
     },
-    [playlists]
-  );
-
-  const renamePlaylist = useCallback(
-    async (playlistId: string, newName: string): Promise<void> => {
-      const trimmed = newName.trim();
-      if (!trimmed) return;
-      const updated = playlists.map((p) => {
-        if (p.id === playlistId) {
-          return {
-            ...p,
-            name: trimmed,
-            updatedAt: Date.now(),
-          };
-        }
-        return p;
-      });
-      setPlaylists(updated);
-      await storageService.savePlaylists(updated);
+    async renamePlaylist(id, name) {
+      const trimmed = name.trim();
+      if (trimmed) await updatePlaylist(id, (playlist) => ({ ...playlist, name: trimmed }));
     },
-    [playlists]
-  );
-
-  const addTrackToPlaylist = useCallback(
-    async (playlistId: string, trackId: string): Promise<boolean> => {
+    async addTrackToPlaylist(id, trackId) {
       let added = false;
-      const updated = playlists.map((p) => {
-        if (p.id === playlistId) {
-          if (!p.trackIds.includes(trackId)) {
-            added = true;
-            return {
-              ...p,
-              trackIds: [...p.trackIds, trackId],
-              updatedAt: Date.now(),
-            };
-          }
-        }
-        return p;
+      const saved = await updatePlaylist(id, (playlist) => {
+        if (playlist.trackIds.includes(trackId)) return playlist;
+        added = true;
+        return { ...playlist, trackIds: [...playlist.trackIds, trackId] };
       });
-
-      if (added) {
-        setPlaylists(updated);
-        await storageService.savePlaylists(updated);
-      }
-      return added;
+      return saved && added;
     },
-    [playlists]
-  );
-
-  const removeTrackFromPlaylist = useCallback(
-    async (playlistId: string, trackId: string): Promise<void> => {
-      const updated = playlists.map((p) => {
-        if (p.id === playlistId) {
-          return {
-            ...p,
-            trackIds: p.trackIds.filter((id) => id !== trackId),
-            updatedAt: Date.now(),
-          };
-        }
-        return p;
+    async removeTrackFromPlaylist(id, trackId) {
+      await updatePlaylist(id, (playlist) => ({ ...playlist, trackIds: playlist.trackIds.filter((track) => track !== trackId) }));
+    },
+    async moveTrack(id, trackId, targetId) {
+      await updatePlaylist(id, (playlist) => {
+        const trackIds = [...playlist.trackIds];
+        const from = trackIds.indexOf(trackId);
+        const to = trackIds.indexOf(targetId);
+        if (from === -1 || to === -1) return playlist;
+        trackIds.splice(from, 1);
+        trackIds.splice(to, 0, trackId);
+        return { ...playlist, trackIds };
       });
-      setPlaylists(updated);
-      await storageService.savePlaylists(updated);
     },
-    [playlists]
-  );
-
-  const toggleTrackInPlaylist = useCallback(
-    async (playlistId: string, trackId: string): Promise<boolean> => {
-      let isNowIn = false;
-      const updated = playlists.map((p) => {
-        if (p.id === playlistId) {
-          const exists = p.trackIds.includes(trackId);
-          isNowIn = !exists;
-          return {
-            ...p,
-            trackIds: exists
-              ? p.trackIds.filter((id) => id !== trackId)
-              : [...p.trackIds, trackId],
-            updatedAt: Date.now(),
-          };
-        }
-        return p;
+    async toggleTrackInPlaylist(id, trackId) {
+      let added = false;
+      const saved = await updatePlaylist(id, (playlist) => {
+        added = !playlist.trackIds.includes(trackId);
+        return { ...playlist, trackIds: added ? [...playlist.trackIds, trackId] : playlist.trackIds.filter((item) => item !== trackId) };
       });
-
-      setPlaylists(updated);
-      await storageService.savePlaylists(updated);
-      return isNowIn;
+      return saved && added;
     },
-    [playlists]
-  );
+  };
 
-  const isTrackInPlaylist = useCallback(
-    (playlistId: string, trackId: string): boolean => {
-      const p = playlists.find((pl) => pl.id === playlistId);
-      return p ? p.trackIds.includes(trackId) : false;
-    },
-    [playlists]
-  );
-
-  const getPlaylist = useCallback(
-    (playlistId: string): Playlist | undefined => {
-      return playlists.find((p) => p.id === playlistId);
-    },
-    [playlists]
-  );
-
-  return (
-    <PlaylistsContext.Provider
-      value={{
-        playlists,
-        playlistsCount: playlists.length,
-        isLoading,
-        createPlaylist,
-        deletePlaylist,
-        renamePlaylist,
-        addTrackToPlaylist,
-        removeTrackFromPlaylist,
-        toggleTrackInPlaylist,
-        isTrackInPlaylist,
-        getPlaylist,
-        refreshPlaylists,
-      }}
-    >
-      {children}
-    </PlaylistsContext.Provider>
-  );
+  return <PlaylistsContext.Provider value={value}>{children}</PlaylistsContext.Provider>;
 }
 
 export function usePlaylists(): PlaylistsContextType {
   const context = useContext(PlaylistsContext);
-  if (!context) {
-    throw new Error('usePlaylists must be used within a PlaylistsProvider');
-  }
+  if (!context) throw new Error('usePlaylists must be used within a PlaylistsProvider');
   return context;
 }

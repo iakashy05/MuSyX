@@ -5,6 +5,7 @@ import {
   Text,
   Pressable,
   BackHandler,
+  TextInput,
   Modal,
 } from 'react-native';
 import {
@@ -20,17 +21,14 @@ import {
 } from 'lucide-react-native';
 import { useAudioLibrary, usePlayer } from '@/hooks';
 import { LibraryScreen } from './LibraryScreen';
-import { FavoritesScreen } from './FavoritesScreen';
-import { PlaylistsScreen } from './PlaylistsScreen';
 import { FoldersScreen } from './FoldersScreen';
-import { RecentScreen } from './RecentScreen';
 import { ArtistsScreen } from './ArtistsScreen';
 import { AlbumsScreen } from './AlbumsScreen';
 import { Track, TrackSortOption } from '@/types';
 import { theme } from '@/theme';
 
 export type CategoryTab = 'songs' | 'artists' | 'albums' | 'folders';
-export type ActiveView = 'songs' | 'artists' | 'albums' | 'folders' | 'favorites' | 'playlists' | 'recent';
+export type CollectionRoute = 'favorites' | 'playlists' | 'recent';
 
 interface MyMusyxScreenProps {
   onSelectTrack: (track: Track, queue?: Track[]) => void;
@@ -38,6 +36,8 @@ interface MyMusyxScreenProps {
   isPlaying?: boolean;
   hasMiniPlayer?: boolean;
   onOpenProfile: () => void;
+  onOpenCollection: (route: CollectionRoute) => void;
+  isVisible: boolean;
 }
 
 const CATEGORY_TABS: { id: CategoryTab; label: string }[] = [
@@ -60,38 +60,45 @@ export function MyMusyxScreen({
   isPlaying,
   hasMiniPlayer = false,
   onOpenProfile,
+  onOpenCollection,
+  isVisible,
 }: MyMusyxScreenProps) {
-  const [activeView, setActiveView] = useState<ActiveView>('songs');
-  const [viewHistory, setViewHistory] = useState<ActiveView[]>(['songs']);
+  const [activeView, setActiveView] = useState<CategoryTab>('songs');
+  const [viewHistory, setViewHistory] = useState<CategoryTab[]>(['songs']);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   // Audio library & player controls
   const {
     filteredTracks,
+    searchQuery,
+    setSearchQuery,
     sortOption,
     sortDirection,
     setSortOption,
     toggleSortDirection,
   } = useAudioLibrary();
-  const { playTrack, toggleShuffle, isShuffle } = usePlayer();
+  const { playTrack, isShuffle } = usePlayer();
 
   // Detail view flags to prevent stealing back button
   const [isInsideFolder, setIsInsideFolder] = useState(false);
-  const [isInsidePlaylist, setIsInsidePlaylist] = useState(false);
   const [isInsideArtist, setIsInsideArtist] = useState(false);
   const [isInsideAlbum, setIsInsideAlbum] = useState(false);
 
-  const handleSelectView = useCallback((newView: ActiveView) => {
+  const handleSelectView = useCallback((newView: CategoryTab) => {
     setActiveView(newView);
     setViewHistory((prev) => {
       if (prev[prev.length - 1] === newView) return prev;
-      return [...prev, newView];
+      return [...prev.filter((view) => view !== newView), newView];
     });
   }, []);
 
+  const insideDetail = (activeView === "folders" && isInsideFolder) ||
+    (activeView === "artists" && isInsideArtist) || (activeView === "albums" && isInsideAlbum);
+
   // Back button handling
   useEffect(() => {
-    if (isInsideFolder || isInsidePlaylist || isInsideArtist || isInsideAlbum) {
+    if (!isVisible || insideDetail) {
       return;
     }
 
@@ -107,7 +114,7 @@ export function MyMusyxScreen({
       });
       return () => backHandler.remove();
     }
-  }, [viewHistory, isInsideFolder, isInsidePlaylist, isInsideArtist, isInsideAlbum]);
+  }, [viewHistory, insideDetail, isVisible]);
 
   const handlePlayAll = useCallback(() => {
     if (filteredTracks.length === 0) return;
@@ -118,16 +125,9 @@ export function MyMusyxScreen({
     }
   }, [filteredTracks, onSelectTrack, playTrack]);
 
-  const handleShufflePress = useCallback(() => {
-    toggleShuffle();
-    if (filteredTracks.length === 0) return;
-    const shuffled = [...filteredTracks].sort(() => Math.random() - 0.5);
-    if (onSelectTrack) {
-      onSelectTrack(shuffled[0], shuffled);
-    } else {
-      playTrack(shuffled[0], shuffled);
-    }
-  }, [toggleShuffle, filteredTracks, onSelectTrack, playTrack]);
+  const handleShufflePress = () => {
+    if (filteredTracks.length) void playTrack(filteredTracks[Math.floor(Math.random() * filteredTracks.length)], filteredTracks, true);
+  };
 
   return (
     <View style={styles.container}>
@@ -148,19 +148,30 @@ export function MyMusyxScreen({
           <Text style={styles.appTitle}>MuSyX</Text>
         </View>
 
-        {/* Tapping search icon does nothing for now (dedicated search screen to be built later) */}
         <Pressable
           style={({ pressed }) => [styles.searchButton, pressed && styles.searchButtonPressed]}
           onPress={() => {
-            // No-op for now as requested
+            if (searchOpen) setSearchQuery("");
+            setSearchOpen(!searchOpen);
           }}
           hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Search"
+          accessibilityLabel={searchOpen ? "Close search" : "Search library"}
         >
           <Search size={22} color={theme.colors.textPrimary} />
         </Pressable>
       </View>
+
+      {searchOpen && <TextInput
+        style={styles.librarySearch}
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        placeholder="Search library"
+        placeholderTextColor={theme.colors.textMuted}
+        accessibilityLabel="Search music library"
+        autoFocus
+        autoCorrect={false}
+      />}
 
       {/* 2. 3 QUICK ACCESS CARDS (Favourites | Playlists | Recent) - Increased height & icons, ListMusic icon */}
       <View style={styles.quickCardsRow}>
@@ -168,10 +179,10 @@ export function MyMusyxScreen({
         <Pressable
           style={({ pressed }) => [
             styles.quickCard,
-            activeView === 'favorites' && styles.quickCardActive,
+
             pressed && styles.quickCardPressed,
           ]}
-          onPress={() => handleSelectView('favorites')}
+          onPress={() => onOpenCollection('favorites')}
           accessibilityRole="button"
           accessibilityLabel="Favourites"
         >
@@ -185,10 +196,10 @@ export function MyMusyxScreen({
         <Pressable
           style={({ pressed }) => [
             styles.quickCard,
-            activeView === 'playlists' && styles.quickCardActive,
+
             pressed && styles.quickCardPressed,
           ]}
-          onPress={() => handleSelectView('playlists')}
+          onPress={() => onOpenCollection('playlists')}
           accessibilityRole="button"
           accessibilityLabel="Playlists"
         >
@@ -202,10 +213,10 @@ export function MyMusyxScreen({
         <Pressable
           style={({ pressed }) => [
             styles.quickCard,
-            activeView === 'recent' && styles.quickCardActive,
+
             pressed && styles.quickCardPressed,
           ]}
-          onPress={() => handleSelectView('recent')}
+          onPress={() => onOpenCollection('recent')}
           accessibilityRole="button"
           accessibilityLabel="Recent"
         >
@@ -366,6 +377,7 @@ export function MyMusyxScreen({
         {/* Artists List */}
         <View style={[styles.subScreen, activeView !== 'artists' && styles.subScreenHidden]}>
           <ArtistsScreen
+            isActive={isVisible && activeView === "artists"}
             onSelectTrack={onSelectTrack}
             currentTrackId={currentTrackId}
             isPlaying={isPlaying}
@@ -377,6 +389,7 @@ export function MyMusyxScreen({
         {/* Albums List */}
         <View style={[styles.subScreen, activeView !== 'albums' && styles.subScreenHidden]}>
           <AlbumsScreen
+            isActive={isVisible && activeView === "albums"}
             onSelectTrack={onSelectTrack}
             currentTrackId={currentTrackId}
             isPlaying={isPlaying}
@@ -388,6 +401,7 @@ export function MyMusyxScreen({
         {/* Folders List */}
         <View style={[styles.subScreen, activeView !== 'folders' && styles.subScreenHidden]}>
           <FoldersScreen
+            isActive={isVisible && activeView === "folders"}
             onSelectTrack={onSelectTrack}
             currentTrackId={currentTrackId}
             isPlaying={isPlaying}
@@ -396,45 +410,14 @@ export function MyMusyxScreen({
           />
         </View>
 
-        {/* Favorites List */}
-        <View style={[styles.subScreen, activeView !== 'favorites' && styles.subScreenHidden]}>
-          <FavoritesScreen
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            hasMiniPlayer={hasMiniPlayer}
-            onNavigateToLibrary={() => handleSelectView('songs')}
-          />
-        </View>
-
-        {/* Playlists List */}
-        <View style={[styles.subScreen, activeView !== 'playlists' && styles.subScreenHidden]}>
-          <PlaylistsScreen
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            onNavigateToFavorites={() => handleSelectView('favorites')}
-            hasMiniPlayer={hasMiniPlayer}
-            onActivePlaylistChange={(playlistId) => setIsInsidePlaylist(!!playlistId)}
-          />
-        </View>
-
-        {/* Recent List */}
-        <View style={[styles.subScreen, activeView !== 'recent' && styles.subScreenHidden]}>
-          <RecentScreen
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            hasMiniPlayer={hasMiniPlayer}
-            onNavigateToSongs={() => handleSelectView('songs')}
-          />
-        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  librarySearch: { marginHorizontal: 16, marginBottom: 8, padding: 10, borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surfaceElevated, color: theme.colors.textPrimary },
   container: {
     flex: 1,
     backgroundColor: theme.colors.background,

@@ -1,66 +1,47 @@
 import { NativeModules, Platform } from 'react-native';
+import type { Track } from '@/types';
 
-const { MuSyXArtwork } = NativeModules;
-
-export interface ScanValidationResult {
-  validUris: string[];
-  artworks: Record<string, string>;
-}
+const native = Platform.OS === 'android' ? NativeModules.MuSyXArtwork : undefined;
+const requests = new Map<string, Promise<string | null>>();
+const listeners = new Set<() => void>();
+let revision = 0;
 
 export const artworkService = {
-  /**
-   * Checks whether the native MuSyXArtwork module is registered in the Android runtime.
-   */
-  isAvailable(): boolean {
-    return Platform.OS === 'android' && !!MuSyXArtwork;
+  getArtwork(uri: string, modified = 0): Promise<string | null> {
+    if (!native || !uri) return Promise.resolve(null);
+    const key = `${uri}:${modified}`;
+    const pending = requests.get(key);
+    if (pending) return pending;
+    const request: Promise<string | null> = native.getArtwork(uri, modified)
+      .catch(() => null)
+      .finally(() => requests.delete(key));
+    requests.set(key, request);
+    return request;
   },
 
-  /**
-   * Retrieves embedded album cover art for a single audio file URI.
-   * Returns a local cached file:// URI or null if no embedded picture exists.
-   */
-  async getArtwork(uri: string): Promise<string | null> {
-    if (!this.isAvailable() || !uri) return null;
-    try {
-      const artUri = await MuSyXArtwork.getArtwork(uri);
-      return artUri || null;
-    } catch {
-      return null;
-    }
+  async scanLocalAudio(): Promise<Track[] | null> {
+    return native?.scanLocalAudio ? JSON.parse(await native.scanLocalAudio()) as Track[] : null;
   },
 
-  /**
-   * Batch extracts embedded artwork for a collection of track URIs.
-   * Returns a map of { [trackUri]: artworkFileUri }.
-   */
-  async getBatchArtwork(uris: string[]): Promise<Record<string, string>> {
-    if (!this.isAvailable() || uris.length === 0) return {};
-    try {
-      const map: Record<string, string> = await MuSyXArtwork.getBatchArtwork(uris);
-      return map || {};
-    } catch (e) {
-      console.warn('[MuSyX Artwork] Batch artwork extraction failed:', e);
-      return {};
-    }
+  async readIndex(): Promise<Track[] | null> {
+    const data: string | null = await native?.readIndex();
+    return data ? JSON.parse(data) as Track[] : null;
   },
 
-  /**
-   * Validates physical file existence on disk, automatically pruning deleted files
-   * from Android's MediaStore database, and returns only existing URIs with their artwork.
-   */
-  async scanAndValidateTracks(uris: string[]): Promise<ScanValidationResult> {
-    if (!this.isAvailable() || uris.length === 0) {
-      return { validUris: uris, artworks: {} };
-    }
-    try {
-      const result: ScanValidationResult = await MuSyXArtwork.scanAndValidateTracks(uris);
-      return {
-        validUris: result?.validUris || uris,
-        artworks: result?.artworks || {},
-      };
-    } catch (e) {
-      console.warn('[MuSyX Artwork] scanAndValidateTracks failed, falling back:', e);
-      return { validUris: uris, artworks: {} };
-    }
+  async saveIndex(tracks: Track[]) {
+    await native?.saveIndex(JSON.stringify(tracks));
+  },
+
+  async clear() {
+    await native?.clearArtwork();
+    requests.clear();
+    revision += 1;
+    listeners.forEach((listener) => listener());
+  },
+
+  revision: () => revision,
+  subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
   },
 };

@@ -1,201 +1,170 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Linking, Platform } from 'react-native';
-import { Track, TrackSortOption, SortDirection } from '@/types';
-import {
-  checkAudioPermissions,
-  requestAudioPermissions,
-  scanAudioFiles,
-  PermissionStatusResult,
-  storageService,
-} from '@/services';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { AppState, Linking } from 'react-native';
+import type { Track, TrackSortOption, SortDirection, TrackMetadata } from '@/types';
+import { artworkService, checkAudioPermissions, requestAudioPermissions, scanAudioFiles, storageService } from '@/services';
+import type { PermissionStatusResult } from '@/services';
 
-export interface UseAudioLibraryReturn {
-  tracks: Track[];
-  filteredTracks: Track[];
-  loading: boolean;
-  refreshing: boolean;
-  error: string | null;
-  permissionStatus: PermissionStatusResult | null;
-  searchQuery: string;
-  sortOption: TrackSortOption;
-  sortDirection: SortDirection;
-  scanStats: { count: number; durationMs: number } | null;
-  setSearchQuery: (query: string) => void;
-  setSortOption: (option: TrackSortOption) => void;
-  toggleSortDirection: () => void;
-  requestPermissionAndScan: () => Promise<void>;
-  rescan: () => Promise<void>;
-  openAppSettings: () => Promise<void>;
+const defaultSettings = { sortOption: 'title' as TrackSortOption, sortDirection: 'asc' as SortDirection, excludedFolders: [] as string[], hideShortClips: true };
+
+function libraryMatches(track: Track, query: string) {
+  return [track.title, track.artist, track.album, track.albumArtist, track.filename, track.folderPath]
+    .some((value) => value?.toLowerCase().includes(query));
 }
 
-export function useAudioLibraryInternal(): UseAudioLibraryReturn {
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
+export function useAudioLibraryInternal() {
+  const [scannedTracks, setIndexedTracks] = useState<Track[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatusResult | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortOption, setSortOption] = useState<TrackSortOption>('title');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [settings, setSettings] = useState(defaultSettings);
+  const [metadata, setMetadata] = useState<Record<string, TrackMetadata>>({});
+  const metadataWrites = useRef<Promise<void>>(Promise.resolve());
+  const metadataRef = useRef(metadata);
   const [scanStats, setScanStats] = useState<{ count: number; durationMs: number } | null>(null);
+  const settingsRef = useRef(defaultSettings);
+  const settingsWrites = useRef<Promise<void>>(Promise.resolve());
+  const scan = useRef<Promise<void> | null>(null);
+  const lastScan = useRef(0);
 
-  const performScan = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const performScan = useCallback((request = false, initial = false) => {
+    if (scan.current) return scan.current;
+    if (initial || request) setLoading(true);
+    else setRefreshing(true);
     setError(null);
-
-    try {
-      const result = await scanAudioFiles({ minDurationSeconds: 15 });
-      setTracks(result.tracks);
-      setScanStats({ count: result.count, durationMs: result.scanDurationMs });
-      // Persist to cache for instant sub-10ms startup next time
-      await storageService.saveCachedTracks(result.tracks);
-    } catch (err: any) {
-      console.error('Scan failed:', err);
-      setError(err?.message || 'Failed to scan audio files on this device.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  const requestPermissionAndScan = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const perm = await requestAudioPermissions();
-      setPermissionStatus(perm);
-
-      if (perm.granted) {
-        await performScan();
-      } else {
-        setLoading(false);
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Permission request failed.');
-      setLoading(false);
-    }
-  }, [performScan]);
-
-  const rescan = useCallback(async () => {
-    // Invalidate stale cache so rescan is 100% fresh from physical storage
-    await storageService.saveCachedTracks([]);
-    await performScan(true);
-  }, [performScan]);
-
-  const openAppSettings = useCallback(async () => {
-    if (Platform.OS !== 'web') {
+    scan.current = (async () => {
       try {
-        await Linking.openSettings();
-      } catch (e) {
-        console.warn('Unable to open app settings:', e);
+        const permission = await (request ? requestAudioPermissions() : checkAudioPermissions());
+        setPermissionStatus(permission);
+        if (!permission.granted) {
+          setIndexedTracks([]);
+          return;
+        }
+        if (initial) {
+          const cached = await artworkService.readIndex().catch(() => null) ?? await storageService.getCachedTracks();
+          if (cached.length) {
+            setIndexedTracks(cached);
+            setLoading(false);
+            setRefreshing(true);
+          }
+        }
+        const result = await scanAudioFiles({ minDurationSeconds: 0 });
+        setIndexedTracks(result.tracks);
+        setScanStats({ count: result.count, durationMs: result.scanDurationMs });
+        lastScan.current = Date.now();
+        await artworkService.saveIndex(result.tracks).catch(console.warn);
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Could not scan the music library.');
+      } finally {
+        scan.current = null;
+        setLoading(false);
+        setRefreshing(false);
       }
-    }
+    })();
+    return scan.current;
   }, []);
 
-  const toggleSortDirection = useCallback(() => {
-    setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-  }, []);
-
-  // Instant cache load & initial permission check on mount
   useEffect(() => {
-    let isMounted = true;
-
-    async function init() {
-      // 1. Instant cache load so UI renders in < 10ms with zero loading delay
-      let hasCachedData = false;
-      try {
-        const cached = await storageService.getCachedTracks();
-        if (isMounted && cached.length > 0) {
-          setTracks(cached);
-          setLoading(false);
-          hasCachedData = !!cached[0]?.folder && cached.some((t) => !!t.artworkUri);
-        }
-      } catch {
-        // Non-blocking fallback
-      }
-
-      // 2. Check permissions and run silent background scan if cached, or initial scan if fresh
-      try {
-        const perm = await checkAudioPermissions();
-        if (!isMounted) return;
-        setPermissionStatus(perm);
-
-        if (perm.granted) {
-          // If we already loaded cache, scan silently in background without blocking UI
-          await performScan(hasCachedData);
-        } else {
-          setLoading(false);
-        }
-      } catch (err: any) {
-        if (!isMounted) return;
-        setError(err?.message || 'Initial permission check failed.');
-        setLoading(false);
-      }
-    }
-
-    init();
-
-    return () => {
-      isMounted = false;
-    };
+    let active = true;
+    void storageService.getLibrarySettings().then((saved) => {
+      if (!active || settingsRef.current !== defaultSettings || !saved) return;
+      const validSort = ['title', 'artist', 'duration', 'dateAdded'].includes(saved.sortOption);
+      const restored = {
+        sortOption: validSort ? saved.sortOption : defaultSettings.sortOption,
+        hideShortClips: saved.hideShortClips !== false,
+        sortDirection: saved.sortDirection === 'desc' ? 'desc' as const : 'asc' as const,
+        excludedFolders: Array.isArray(saved.excludedFolders) ? saved.excludedFolders.filter((path) => typeof path === 'string') : [],
+      };
+      settingsRef.current = restored;
+      setSettings(restored);
+    });
+    metadataWrites.current = storageService.getTrackMetadata().then((saved) => {
+      if (active) { metadataRef.current = saved; setMetadata(saved); }
+    });
+    void performScan(false, true);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      void checkAudioPermissions().then((permission) => {
+        if (!active) return;
+        setPermissionStatus(permission);
+        if (!permission.granted) setIndexedTracks([]);
+        else if (Date.now() - lastScan.current > 15_000) void performScan();
+      });
+    });
+    return () => { active = false; subscription.remove(); };
   }, [performScan]);
 
-  // Filter and sort tracks
-  const filteredTracks = useMemo(() => {
-    let result = tracks;
+  const updateSettings = useCallback((change: Partial<typeof defaultSettings>) => {
+    const next = { ...settingsRef.current, ...change };
+    settingsRef.current = next;
+    setSettings(next);
+    const write = settingsWrites.current.then(() => storageService.saveLibrarySettings(next));
+    settingsWrites.current = write.catch(() => setError('Could not save library settings.'));
+  }, []);
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter(
-        (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.artist.toLowerCase().includes(q) ||
-          t.filename.toLowerCase().includes(q)
-      );
-    }
-
-    const sorted = [...result].sort((a, b) => {
-      let comparison = 0;
-      switch (sortOption) {
-        case 'title':
-          comparison = a.title.localeCompare(b.title);
-          break;
-        case 'artist':
-          comparison = a.artist.localeCompare(b.artist);
-          break;
-        case 'duration':
-          comparison = a.duration - b.duration;
-          break;
-        case 'dateAdded':
-          comparison = (a.creationTime || 0) - (b.creationTime || 0);
-          break;
-      }
-      return sortDirection === 'asc' ? comparison : -comparison;
+  const updateTrackMetadata = useCallback((id: string, update?: TrackMetadata) => {
+    const write = metadataWrites.current.then(async () => {
+      const next = { ...metadataRef.current };
+      if (update) next[id] = update;
+      else delete next[id];
+      await storageService.saveTrackMetadata(next);
+      metadataRef.current = next;
+      setMetadata(next);
     });
+    metadataWrites.current = write.catch(() => {});
+    return write;
+  }, []);
 
-    return sorted;
-  }, [tracks, searchQuery, sortOption, sortDirection]);
+  const indexedTracks = useMemo(() => scannedTracks.map((track) => {
+    const edit = metadata[track.id];
+    if (!edit) return track;
+    return { ...track, ...edit, albumId: edit.album === track.album ? track.albumId : undefined };
+  }), [scannedTracks, metadata]);
+
+  const tracks = useMemo(() => {
+    const excluded = new Set(settings.excludedFolders);
+    return indexedTracks.filter((track) => !excluded.has(track.folderPath || track.folder || "Music") &&
+      (!settings.hideShortClips || !track.duration || track.duration >= 15));
+  }, [indexedTracks, settings.excludedFolders, settings.hideShortClips]);
+
+  const folders = useMemo(() => {
+    const labels = new Map<string, string>();
+    indexedTracks.forEach((track) => labels.set(track.folderPath || track.folder || 'Music', track.folder || 'Music'));
+    return Array.from(labels, ([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [indexedTracks]);
+
+  const filteredTracks = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
+    const { sortOption, sortDirection } = settings;
+    return tracks.filter((track) => !query || libraryMatches(track, query)).sort((a, b) => {
+      let difference: number;
+      switch (sortOption) {
+        case 'artist': difference = a.artist.localeCompare(b.artist); break;
+        case 'duration': difference = a.duration - b.duration; break;
+        case 'dateAdded': difference = (a.creationTime || 0) - (b.creationTime || 0); break;
+        default: difference = a.title.localeCompare(b.title);
+      }
+      return (sortDirection === 'asc' ? 1 : -1) * (difference || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+    });
+  }, [tracks, searchQuery, settings]);
 
   return {
-    tracks,
-    filteredTracks,
-    loading,
-    refreshing,
-    error,
-    permissionStatus,
-    searchQuery,
-    sortOption,
-    sortDirection,
-    scanStats,
+    tracks, indexedTracks, filteredTracks, folders, loading, refreshing, error, permissionStatus, searchQuery, scanStats,
+    ...settings,
+    updateTrackMetadata,
+    setHideShortClips: (hideShortClips: boolean) => updateSettings({ hideShortClips }),
     setSearchQuery,
-    setSortOption,
-    toggleSortDirection,
-    requestPermissionAndScan,
-    rescan,
-    openAppSettings,
+    setSortOption: (sortOption: TrackSortOption) => updateSettings({ sortOption }),
+    toggleSortDirection: () => updateSettings({ sortDirection: settingsRef.current.sortDirection === 'asc' ? 'desc' : 'asc' }),
+    toggleExcludedFolder: (id: string) => {
+      const selected = settingsRef.current.excludedFolders;
+      updateSettings({ excludedFolders: selected.includes(id) ? selected.filter((folder) => folder !== id) : [...selected, id] });
+    },
+    requestPermissionAndScan: () => performScan(true),
+    rescan: () => performScan(),
+    openAppSettings: () => Linking.openSettings().catch(console.warn),
   };
 }
+
+export type UseAudioLibraryReturn = ReturnType<typeof useAudioLibraryInternal>;

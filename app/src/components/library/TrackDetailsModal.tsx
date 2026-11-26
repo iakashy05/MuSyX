@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
+  Alert,
+  Pressable,
 } from 'react-native';
-import { Dialog, Badge } from '@/components/ui';
+import { Dialog, Input } from '@/components/ui';
+import { useAudioLibrary } from '@/hooks';
 import { Track } from '@/types';
 import { formatDuration } from '@/utils';
 import { theme } from '@/theme';
@@ -21,7 +24,41 @@ export function TrackDetailsModal({
   track,
   onClose,
 }: TrackDetailsModalProps) {
+  const { updateTrackMetadata } = useAudioLibrary();
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [artist, setArtist] = useState("");
+  const [album, setAlbum] = useState("");
+  useEffect(() => { if (!visible) setEditing(false); }, [visible]);
   if (!track) return null;
+
+  const save = async (reset = false) => {
+    if (busy || (!reset && !title.trim())) return;
+    setBusy(true);
+    try {
+      await updateTrackMetadata(track.id, reset ? undefined : {
+        title: title.trim(), artist: artist.trim() || "Unknown Artist", album: album.trim(),
+      });
+      onClose();
+    } catch (failure) {
+      Alert.alert("Track details", failure instanceof Error ? failure.message : "Could not save music details.");
+    } finally { setBusy(false); }
+  };
+
+  if (editing) return (
+    <Dialog visible={visible} onClose={onClose} title="Edit library details" confirmText="Save"
+      onConfirm={() => void save()} cancelText="Cancel" description="Applies to your MuSyX library.">
+      <View style={{ gap: 10 }}>
+        <Input value={title} onChangeText={setTitle} placeholder="Title" accessibilityLabel="Title" maxLength={160} />
+        <Input value={artist} onChangeText={setArtist} placeholder="Artist" accessibilityLabel="Artist" maxLength={160} />
+        <Input value={album} onChangeText={setAlbum} placeholder="Album" accessibilityLabel="Album" maxLength={160} />
+        <Pressable onPress={() => void save(true)} disabled={busy} accessibilityRole="button">
+          <Text style={styles.valueHighlight}>Use original tags</Text>
+        </Pressable>
+      </View>
+    </Dialog>
+  );
 
   return (
     <Dialog
@@ -33,6 +70,11 @@ export function TrackDetailsModal({
       onConfirm={onClose}
     >
       <ScrollView style={styles.content} bounces={false}>
+        <Pressable accessibilityRole="button" style={styles.detailRow} onPress={() => {
+          setTitle(track.title); setArtist(track.artist); setAlbum(track.album || ""); setEditing(true);
+        }}>
+          <Text style={styles.valueHighlight}>Edit library details</Text>
+        </Pressable>
         {/* Title */}
         <View style={styles.detailRow}>
           <Text style={styles.label}>Title</Text>

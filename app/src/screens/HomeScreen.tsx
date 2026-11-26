@@ -39,7 +39,7 @@ export function HomeScreen({
   onNavigateToFavorites,
   hasMiniPlayer = false,
 }: HomeScreenProps) {
-  const { currentTrack, isPlaying, togglePlayPause, playTrack, toggleShuffle, openModal } =
+  const { currentTrack, isPlaying, togglePlayPause, playTrack, openModal } =
     usePlayer();
   const { tracks } = useAudioLibrary();
   const { favoritesCount, filterFavorites } = useFavorites();
@@ -82,9 +82,7 @@ export function HomeScreen({
       onNavigateToMyMusyx();
       return;
     }
-    const shuffled = [...favoriteTracks].sort(() => Math.random() - 0.5);
-    toggleShuffle();
-    playTrack(shuffled[0], shuffled);
+    void playTrack(tracks[Math.floor(Math.random() * tracks.length)], tracks, true);
   };
 
   const handlePlayRecentlyAdded = () => {

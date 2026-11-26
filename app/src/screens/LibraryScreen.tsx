@@ -7,7 +7,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   Pressable,
-  Image,
 } from 'react-native';
 import { Shuffle } from 'lucide-react-native';
 import { useAudioLibrary, usePlayer } from '@/hooks';
@@ -43,7 +42,7 @@ export function LibraryScreen({
   isPlaying,
   hasMiniPlayer = false,
 }: LibraryScreenProps) {
-  const { playTrack, toggleShuffle } = usePlayer();
+  const { playTrack } = usePlayer();
   const {
     tracks,
     filteredTracks,
@@ -89,14 +88,7 @@ export function LibraryScreen({
   );
 
   const handleShuffleAll = () => {
-    if (filteredTracks.length === 0) return;
-    const shuffled = [...filteredTracks].sort(() => Math.random() - 0.5);
-    toggleShuffle();
-    if (onSelectTrack) {
-      onSelectTrack(shuffled[0], shuffled);
-    } else {
-      playTrack(shuffled[0], shuffled);
-    }
+    if (filteredTracks.length) void playTrack(filteredTracks[Math.floor(Math.random() * filteredTracks.length)], filteredTracks, true);
   };
 
   const renderHeader = () => {
@@ -117,11 +109,6 @@ export function LibraryScreen({
     if (loading && !refreshing) {
       return (
         <View style={styles.loadingContainer}>
-          <Image
-            source={require('../../assets/logo.png')}
-            style={styles.loadingLogo}
-            resizeMode="contain"
-          />
           <ActivityIndicator size="small" color={theme.colors.primary} />
           <Text style={styles.loadingText}>Loading library...</Text>
         </View>
@@ -267,11 +254,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingTop: 80,
     gap: 12,
-  },
-  loadingLogo: {
-    width: 64,
-    height: 64,
-    marginBottom: 8,
   },
   loadingText: {
     color: theme.colors.textSecondary,

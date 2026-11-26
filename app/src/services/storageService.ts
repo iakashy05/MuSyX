@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PlaybackSession, Playlist, Track } from '@/types';
+import { LibrarySettings, PlaybackSession, Playlist, Track, TrackMetadata } from '@/types';
 
 const STORAGE_KEYS = {
   FAVORITES: '@musyx_favorite_track_ids',
@@ -34,7 +34,7 @@ export class StorageService {
     try {
       await AsyncStorage.setItem(key, JSON.stringify(value));
     } catch (err) {
-      console.warn(`[MuSyX Storage] Error saving key "${key}":`, err);
+      throw new Error("Could not save local MuSyX data.", { cause: err });
     }
   }
 
@@ -45,7 +45,7 @@ export class StorageService {
     try {
       await AsyncStorage.removeItem(key);
     } catch (err) {
-      console.warn(`[MuSyX Storage] Error removing key "${key}":`, err);
+      throw new Error("Could not remove local MuSyX data.", { cause: err });
     }
   }
 
@@ -101,6 +101,18 @@ export class StorageService {
     return updated;
   }
 
+  async clearRecentlyPlayed(): Promise<void> {
+    await this.removeItem(STORAGE_KEYS.RECENTLY_PLAYED);
+  }
+
+  async getLibrarySettings(): Promise<LibrarySettings | null> {
+    return this.getItem<LibrarySettings | null>(STORAGE_KEYS.SETTINGS, null);
+  }
+
+  async saveLibrarySettings(settings: LibrarySettings): Promise<void> {
+    await this.setItem(STORAGE_KEYS.SETTINGS, settings);
+  }
+
   // --- Custom Playlists Persistence ---
 
   async getPlaylists(): Promise<Playlist[]> {
@@ -109,6 +121,14 @@ export class StorageService {
 
   async savePlaylists(playlists: Playlist[]): Promise<void> {
     return this.setItem<Playlist[]>(STORAGE_KEYS.PLAYLISTS, playlists);
+  }
+
+  async getTrackMetadata() {
+    return this.getItem<Record<string, TrackMetadata>>("@musyx_track_metadata", {});
+  }
+
+  async saveTrackMetadata(metadata: Record<string, TrackMetadata>) {
+    await this.setItem("@musyx_track_metadata", metadata);
   }
 
   // --- Cached Library Tracks Persistence ---

@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, FlatList } from 'react-native';
-import { ArrowLeft, Trash2, Play, Shuffle, Music } from 'lucide-react-native';
+import { StyleSheet, View, Text, FlatList, Pressable } from 'react-native';
+import { ArrowLeft, ArrowUp, ArrowDown, Pencil, FileUp, Trash2, Play, Shuffle, Music } from 'lucide-react-native';
 import { Button, IconButton, EmptyState } from '@/components/ui';
 import { TrackListItem } from '@/components/library';
 import { Track, Playlist } from '@/types';
@@ -15,6 +15,11 @@ interface PlaylistDetailViewProps {
   hasMiniPlayer?: boolean;
   onBack: () => void;
   onDeletePlaylist: () => void;
+  onRenamePlaylist: () => void;
+  onExportPlaylist: () => void;
+  documentBusy: boolean;
+  onMoveTrack: (trackId: string, targetId: string) => void;
+  canReorder: boolean;
   onPlayAll: () => void;
   onShuffleAll: () => void;
   onSelectTrack: (track: Track, queue: Track[]) => void;
@@ -30,6 +35,11 @@ export function PlaylistDetailView({
   hasMiniPlayer = false,
   onBack,
   onDeletePlaylist,
+  onRenamePlaylist,
+  onExportPlaylist,
+  documentBusy,
+  onMoveTrack,
+  canReorder,
   onPlayAll,
   onShuffleAll,
   onSelectTrack,
@@ -55,6 +65,10 @@ export function PlaylistDetailView({
           </Text>
         </View>
 
+        <IconButton icon={<Pencil size={18} color={theme.colors.textMuted} />} onPress={onRenamePlaylist}
+          size="sm" accessibilityLabel="Rename playlist" />
+        <IconButton icon={<FileUp size={18} color={theme.colors.textMuted} />} onPress={onExportPlaylist}
+          size="sm" disabled={documentBusy} accessibilityLabel="Export playlist" />
         <IconButton
           icon={<Trash2 size={18} color={theme.colors.textMuted} />}
           onPress={onDeletePlaylist}
@@ -90,13 +104,27 @@ export function PlaylistDetailView({
       <FlatList
         data={tracks}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
+          <View style={styles.songRow}>
+          <View style={styles.songMeta}>
           <TrackListItem
             track={item}
             isPlaying={currentTrackId === item.id && isPlaying}
             onPress={(t) => onSelectTrack(t, tracks)}
             onMorePress={onOpenTrackMenu}
           />
+          </View>
+          {canReorder && <>
+            <Pressable disabled={index === 0} onPress={() => onMoveTrack(item.id, tracks[index - 1].id)}
+              accessibilityRole="button" accessibilityLabel={"Move " + item.title + " up"} style={styles.moveButton}>
+              <ArrowUp size={16} color={index === 0 ? theme.colors.border : theme.colors.textSecondary} />
+            </Pressable>
+            <Pressable disabled={index === tracks.length - 1} onPress={() => onMoveTrack(item.id, tracks[index + 1].id)}
+              accessibilityRole="button" accessibilityLabel={"Move " + item.title + " down"} style={styles.moveButton}>
+              <ArrowDown size={16} color={index === tracks.length - 1 ? theme.colors.border : theme.colors.textSecondary} />
+            </Pressable>
+          </>}
+          </View>
         )}
         contentContainerStyle={[
           styles.listContent,
@@ -117,6 +145,9 @@ export function PlaylistDetailView({
 }
 
 const styles = StyleSheet.create({
+  songRow: { flexDirection: "row", alignItems: "center", paddingRight: 8 },
+  songMeta: { flex: 1 },
+  moveButton: { padding: 8 },
   container: {
     flex: 1,
     backgroundColor: theme.colors.background,

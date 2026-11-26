@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -9,6 +9,7 @@ import {
   StatusBar as RNStatusBar,
   Dimensions,
   Image,
+  PanResponder,
 } from 'react-native';
 import {
   ChevronDown,
@@ -22,9 +23,12 @@ import {
   ListMusic,
   Music,
   Heart,
+  Timer,
 } from 'lucide-react-native';
-import { usePlayer, useFavorites } from '@/hooks';
-import { artworkService } from '@/services';
+import { usePlayer, useFavorites, usePlaybackProgress } from '@/hooks';
+import { useTrackArtwork } from '@/hooks/useTrackArtwork';
+import { feedback } from '@/services/nativePlaybackService';
+import { QueuePanel } from '@/components/player/QueuePanel';
 import { Slider } from '@/components/ui';
 import { formatDuration } from '@/utils';
 import { theme } from '@/theme';
@@ -36,10 +40,11 @@ export function PlayerModal() {
   const {
     currentTrack,
     isPlaying,
-    position,
-    duration,
-    repeatMode,
-    isShuffle,
+    currentEntryId,
+    error,
+    sleepRemaining,
+    setSleepTimer,
+    playbackMode,
     isModalVisible,
     togglePlayPause,
     seekTo,
@@ -53,42 +58,33 @@ export function PlayerModal() {
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
-  const [imgError, setImgError] = useState(false);
-  const [modalArtwork, setModalArtwork] = useState<string | null>(currentTrack?.artworkUri || null);
+  const { artwork: modalArtwork, onArtworkError } = useTrackArtwork(isModalVisible ? currentTrack : null);
+  const [panel, setPanel] = useState<'queue' | 'sleep' | null>(null);
+  const progress = usePlaybackProgress(isModalVisible);
+  const position = progress.entryId === currentEntryId ? progress.position : 0;
+  const duration = progress.entryId === currentEntryId ? progress.duration : 0;
+  useEffect(() => { if (!isModalVisible) setPanel(null); }, [isModalVisible]);
+  useEffect(() => { setIsScrubbing(false); }, [currentEntryId]);
 
-  useEffect(() => {
-    setImgError(false);
-    setModalArtwork(currentTrack?.artworkUri || null);
-
-    if (currentTrack?.artworkUri) {
-      return;
-    }
-
-    let isMounted = true;
-    if (artworkService.isAvailable() && currentTrack?.uri) {
-      artworkService.getArtwork(currentTrack.uri).then((art) => {
-        if (isMounted) {
-          setModalArtwork(art || null);
-          if (art && currentTrack) {
-            currentTrack.artworkUri = art;
-          }
-        }
-      });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [currentTrack?.id, currentTrack?.artworkUri, currentTrack?.uri]);
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, { dx, dy }) => dy > 12 && dy > Math.abs(dx) * 1.4,
+    onPanResponderRelease: (_, { dy, vy }) => {
+      if (dy > 96 || (dy > 40 && vy > 0.7)) {
+        feedback('confirm');
+        closeModal();
+      }
+    },
+  }), [closeModal]);
 
   if (!currentTrack) {
     return null;
   }
 
-  const showArtwork = !!modalArtwork && !imgError;
+  const showArtwork = !!modalArtwork;
 
   const isFav = isFavorite(currentTrack.id);
   const effectiveDuration = duration > 0 ? duration : currentTrack.duration || 0;
-  const currentDisplayPosition = isScrubbing ? scrubValue : position;
+  const currentDisplayPosition = isScrubbing ? scrubValue : Math.min(position, effectiveDuration || position);
 
   const handleValueChange = (val: number) => {
     setIsScrubbing(true);
@@ -106,14 +102,32 @@ export function PlayerModal() {
       animationType="slide"
       transparent={true}
       statusBarTranslucent={true}
-      onRequestClose={closeModal}
+      onRequestClose={() => panel ? setPanel(null) : closeModal()}
     >
       <View style={styles.modalContainer}>
+        {panel === 'queue' ? <QueuePanel onClose={() => setPanel(null)} /> : panel === 'sleep' ? (
+          <View style={styles.sleepPanel}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close sleep timer" onPress={() => setPanel(null)}>
+              <ChevronDown size={28} color={theme.colors.textPrimary} />
+            </Pressable>
+            <Text style={styles.title}>Sleep timer</Text>
+            {sleepRemaining > 0 && <Text style={styles.artist}>Timer active</Text>}
+            {[15, 30, 45, 60, 0].map((minutes) => (
+              <Pressable key={minutes} accessibilityRole="button" style={styles.sleepOption} onPress={() => {
+                feedback("confirm");
+                void setSleepTimer(minutes);
+                setPanel(null);
+              }}>
+                <Text style={styles.artist}>{minutes ? minutes + ' minutes' : 'Turn off timer'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : <>
         {/* Top Header Bar */}
-        <View style={styles.header}>
+        <View style={styles.header} {...swipe.panHandlers}>
           <Pressable
             style={({ pressed }) => [styles.dismissButton, pressed && styles.iconButtonPressed]}
-            onPress={closeModal}
+            onPress={() => { feedback(); closeModal(); }}
             hitSlop={12}
             accessibilityRole="button"
             accessibilityLabel="Close player"
@@ -123,14 +137,14 @@ export function PlayerModal() {
         </View>
 
         {/* Center Artwork Card */}
-        <View style={styles.artworkSection}>
+        <View style={styles.artworkSection} {...swipe.panHandlers}>
           <View style={[styles.artworkCard, { width: ARTWORK_SIZE, height: ARTWORK_SIZE }]}>
             {showArtwork && modalArtwork ? (
               <Image
                 source={{ uri: modalArtwork }}
                 style={styles.fullArtworkImage}
                 resizeMode="cover"
-                onError={() => setImgError(true)}
+                onError={onArtworkError}
               />
             ) : (
               /* Vinyl aesthetic rings fallback */
@@ -158,7 +172,7 @@ export function PlayerModal() {
           <View style={styles.metaActionsRow}>
             <Pressable
               style={({ pressed }) => [styles.favoriteModalButton, pressed && styles.iconButtonPressed]}
-              onPress={() => toggleFavorite(currentTrack.id)}
+              onPress={() => { feedback('confirm'); void toggleFavorite(currentTrack.id); }}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel={isFav ? 'Remove from favorites' : 'Add to favorites'}
@@ -188,30 +202,25 @@ export function PlayerModal() {
           </View>
         </View>
 
-        {/* Control Buttons (Playback Mode, Previous, Play/Pause, Next, Queue) */}
+        {/* Playback controls */}
         <View style={styles.controlsSection}>
-          {/* Playback Mode (cycles: shuffle -> loop -> loop 1) */}
           <Pressable
             style={({ pressed }) => [styles.secondaryControl, pressed && styles.iconButtonPressed]}
-            onPress={cyclePlaybackMode}
+            onPress={() => { feedback('confirm'); void cyclePlaybackMode(); }}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel={`Playback mode: ${isShuffle ? 'Shuffle' : repeatMode === 'one' ? 'Repeat current track' : 'Repeat all'}`}
+            accessibilityLabel={playbackMode === "one" ? "Repeat one" : playbackMode === "shuffle" ? "Shuffle" : "Loop"}
+            accessibilityHint="Change playback mode"
           >
-            {isShuffle ? (
-              <Shuffle size={22} color={theme.colors.primary} />
-            ) : repeatMode === 'one' ? (
-              <Repeat1 size={22} color={theme.colors.primary} />
-            ) : (
-              <Repeat size={22} color="#ffffff" />
-            )}
-            {(isShuffle || repeatMode === 'one') && <View style={styles.activeDot} />}
+            {playbackMode === "one" ? <Repeat1 size={22} color={theme.colors.textPrimary} />
+              : playbackMode === "shuffle" ? <Shuffle size={22} color={theme.colors.textPrimary} />
+                : <Repeat size={22} color={theme.colors.textPrimary} />}
           </Pressable>
 
           {/* Previous Track */}
           <Pressable
             style={({ pressed }) => [styles.secondaryControl, pressed && styles.iconButtonPressed]}
-            onPress={skipPrevious}
+            onPress={() => { feedback(); void skipPrevious(); }}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Previous song"
@@ -222,7 +231,7 @@ export function PlayerModal() {
           {/* Big Play / Pause Button */}
           <Pressable
             style={({ pressed }) => [styles.playPauseButton, pressed && styles.playPauseButtonPressed]}
-            onPress={togglePlayPause}
+            onPress={() => { feedback(); void togglePlayPause(); }}
             accessibilityRole="button"
             accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
           >
@@ -236,7 +245,7 @@ export function PlayerModal() {
           {/* Next Track */}
           <Pressable
             style={({ pressed }) => [styles.secondaryControl, pressed && styles.iconButtonPressed]}
-            onPress={skipNext}
+            onPress={() => { feedback(); void skipNext(); }}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Next song"
@@ -244,10 +253,10 @@ export function PlayerModal() {
             <SkipForward size={28} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
           </Pressable>
 
-          {/* Queue Button (Static for now) */}
+          {/* Queue */}
           <Pressable
             style={({ pressed }) => [styles.secondaryControl, pressed && styles.iconButtonPressed]}
-            onPress={() => {}}
+            onPress={() => { feedback(); setPanel('queue'); }}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Current Queue"
@@ -258,14 +267,23 @@ export function PlayerModal() {
 
         {/* Bottom Audio Info Footer */}
         <View style={styles.footerSection}>
-          <Text style={styles.footerAppBadge}>MuSyX</Text>
+          {error && <Text accessibilityLiveRegion="polite" numberOfLines={2} style={styles.statusText}>{error}</Text>}
+          <Pressable accessibilityRole="button" accessibilityLabel="Sleep timer"
+            onPress={() => { feedback(); setPanel('sleep'); }} style={styles.footerAction}>
+            <Timer size={20} color={sleepRemaining ? theme.colors.primary : theme.colors.textMuted} />
+          </Pressable>
         </View>
+        </>}
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  sleepPanel: { flex: 1, gap: 16 },
+  sleepOption: { backgroundColor: theme.colors.surfaceElevated, padding: 14, borderRadius: theme.borderRadius.md },
+  statusText: { flex: 1, color: theme.colors.textSecondary, fontSize: 12, textAlign: 'center' },
+  footerAction: { padding: 8 },
   modalContainer: {
     flex: 1,
     backgroundColor: theme.colors.background,
@@ -404,14 +422,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
-  activeDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: theme.colors.primary,
-    position: 'absolute',
-    bottom: 6,
-  },
   playPauseButton: {
     width: 68,
     height: 68,
@@ -429,14 +439,5 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.96 }],
     backgroundColor: theme.colors.primaryDark,
   },
-  footerSection: {
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  footerAppBadge: {
-    color: theme.colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1,
-  },
+  footerSection: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 12 },
 });

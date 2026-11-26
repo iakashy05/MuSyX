@@ -18,22 +18,6 @@ class MainActivity : ReactActivity() {
     setTheme(R.style.AppTheme);
     super.onCreate(null)
 
-    // Start task watchdog service to guarantee background activity & notifications
-    // are terminated when the user swipes the app away from Recents.
-    try {
-      startService(android.content.Intent(this, MuSyXTaskKillerService::class.java))
-    } catch (_: Exception) {}
-  }
-
-  override fun onDestroy() {
-    super.onDestroy()
-    try {
-      val notificationManager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-      notificationManager.cancelAll()
-    } catch (_: Exception) {}
-    try {
-      stopService(android.content.Intent(this, expo.modules.audio.service.AudioControlsService::class.java))
-    } catch (_: Exception) {}
   }
 
   /**

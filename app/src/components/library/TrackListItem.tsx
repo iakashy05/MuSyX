@@ -1,8 +1,8 @@
-import React, { memo, useState, useEffect } from 'react';
+import React, { memo } from 'react';
 import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
 import { Music, Play, MoreVertical } from 'lucide-react-native';
 import { useTrackActions } from '@/hooks';
-import { artworkService } from '@/services';
+import { useTrackArtwork } from '@/hooks/useTrackArtwork';
 import { Track } from '@/types';
 import { theme } from '@/theme';
 
@@ -20,34 +20,8 @@ export const TrackListItem = memo(function TrackListItem({
   onMorePress,
 }: TrackListItemProps) {
   const trackActions = useTrackActions();
-  const [artworkUri, setArtworkUri] = useState<string | null>(track.artworkUri || null);
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    setImgError(false);
-    setArtworkUri(track.artworkUri || null);
-
-    if (track.artworkUri) {
-      return;
-    }
-
-    let isMounted = true;
-    if (artworkService.isAvailable() && track.uri) {
-      artworkService.getArtwork(track.uri).then((art) => {
-        if (isMounted) {
-          setArtworkUri(art || null);
-          if (art) {
-            track.artworkUri = art;
-          }
-        }
-      });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [track.id, track.uri, track.artworkUri]);
-
-  const showArtwork = !!artworkUri && !imgError;
+  const { artwork: artworkUri, onArtworkError } = useTrackArtwork(track);
+  const showArtwork = !!artworkUri;
 
   return (
     <Pressable
@@ -68,7 +42,7 @@ export const TrackListItem = memo(function TrackListItem({
               source={{ uri: artworkUri }}
               style={styles.artworkImage}
               resizeMode="cover"
-              onError={() => setImgError(true)}
+              onError={onArtworkError}
             />
             {isPlaying && (
               <View style={styles.artworkPlayingOverlay}>
