@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
+  Animated,
   StyleSheet,
+  TouchableOpacity,
   View,
   Text,
   Pressable,
@@ -9,7 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import {
-  User,
+  Settings,
   Search,
   Heart,
   ListMusic,
@@ -25,6 +27,7 @@ import { FoldersScreen } from './FoldersScreen';
 import { ArtistsScreen } from './ArtistsScreen';
 import { AlbumsScreen } from './AlbumsScreen';
 import { Track, TrackSortOption } from '@/types';
+import { useScreenTransition } from '@/hooks/useScreenTransition';
 import { theme } from '@/theme';
 
 export type CategoryTab = 'songs' | 'artists' | 'albums' | 'folders';
@@ -96,6 +99,8 @@ export function MyMusyxScreen({
   const insideDetail = (activeView === "folders" && isInsideFolder) ||
     (activeView === "artists" && isInsideArtist) || (activeView === "albums" && isInsideAlbum);
 
+  const categoryTransition = useScreenTransition(activeView + (insideDetail ? ":detail" : ""));
+
   // Back button handling
   useEffect(() => {
     if (!isVisible || insideDetail) {
@@ -131,25 +136,24 @@ export function MyMusyxScreen({
 
   return (
     <View style={styles.container}>
-      {/* 1. TOP BAR: Avatar + MuSyX (Left) & Search Icon (Right) */}
       <View style={styles.topBar}>
         <View style={styles.topBarLeft}>
-          <Pressable
-            style={({ pressed }) => [styles.avatarButton, pressed && styles.avatarPressed]}
+          <TouchableOpacity activeOpacity={0.72} style={styles.avatarButton}
             onPress={onOpenProfile}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Open profile"
+            accessibilityLabel="Open settings"
           >
             <View style={styles.avatarInner}>
-              <User size={18} color={theme.colors.primary} />
+              <Settings size={18} color={theme.colors.primary} />
             </View>
-          </Pressable>
+          </TouchableOpacity>
           <Text style={styles.appTitle}>MuSyX</Text>
         </View>
 
-        <Pressable
-          style={({ pressed }) => [styles.searchButton, pressed && styles.searchButtonPressed]}
+        <TouchableOpacity
+          activeOpacity={0.72}
+          style={styles.searchButton}
           onPress={() => {
             if (searchOpen) setSearchQuery("");
             setSearchOpen(!searchOpen);
@@ -159,7 +163,7 @@ export function MyMusyxScreen({
           accessibilityLabel={searchOpen ? "Close search" : "Search library"}
         >
           <Search size={22} color={theme.colors.textPrimary} />
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       {searchOpen && <TextInput
@@ -176,12 +180,9 @@ export function MyMusyxScreen({
       {/* 2. 3 QUICK ACCESS CARDS (Favourites | Playlists | Recent) - Increased height & icons, ListMusic icon */}
       <View style={styles.quickCardsRow}>
         {/* Favourites Card */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.quickCard,
-
-            pressed && styles.quickCardPressed,
-          ]}
+        <TouchableOpacity
+          activeOpacity={0.72}
+          style={styles.quickCard}
           onPress={() => onOpenCollection('favorites')}
           accessibilityRole="button"
           accessibilityLabel="Favourites"
@@ -190,15 +191,12 @@ export function MyMusyxScreen({
             <Heart size={21} color="#ef4444" fill="#ef4444" />
             <Text style={styles.cardTitle}>Favourites</Text>
           </View>
-        </Pressable>
+        </TouchableOpacity>
 
         {/* Playlists Card (Proper ListMusic icon) */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.quickCard,
-
-            pressed && styles.quickCardPressed,
-          ]}
+        <TouchableOpacity
+          activeOpacity={0.72}
+          style={styles.quickCard}
           onPress={() => onOpenCollection('playlists')}
           accessibilityRole="button"
           accessibilityLabel="Playlists"
@@ -207,15 +205,12 @@ export function MyMusyxScreen({
             <ListMusic size={22} color="#06b6d4" />
             <Text style={styles.cardTitle}>Playlists</Text>
           </View>
-        </Pressable>
+        </TouchableOpacity>
 
         {/* Recent Card */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.quickCard,
-
-            pressed && styles.quickCardPressed,
-          ]}
+        <TouchableOpacity
+          activeOpacity={0.72}
+          style={styles.quickCard}
           onPress={() => onOpenCollection('recent')}
           accessibilityRole="button"
           accessibilityLabel="Recent"
@@ -224,7 +219,7 @@ export function MyMusyxScreen({
             <Clock size={21} color="#f59e0b" />
             <Text style={styles.cardTitle}>Recent</Text>
           </View>
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       {/* 3. CATEGORY TABS (Songs | Artists | Albums | Folders) - Space-Between, Full Width */}
@@ -232,7 +227,8 @@ export function MyMusyxScreen({
         {CATEGORY_TABS.map((tab) => {
           const isActive = activeView === tab.id;
           return (
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.72}
               key={tab.id}
               style={styles.tabItem}
               onPress={() => handleSelectView(tab.id)}
@@ -242,7 +238,7 @@ export function MyMusyxScreen({
               <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
                 {tab.label}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           );
         })}
       </View>
@@ -252,25 +248,21 @@ export function MyMusyxScreen({
         <View style={styles.subBar}>
           <View style={styles.subBarLeft}>
             {/* Play All Button (Enlarged) */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.playIconButton,
-                pressed && styles.playIconButtonPressed,
-              ]}
+            <TouchableOpacity
+              activeOpacity={0.72}
+              style={styles.playIconButton}
               onPress={handlePlayAll}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Play all songs"
             >
               <Play size={16} color="#000000" fill="#000000" style={styles.playIcon} />
-            </Pressable>
+            </TouchableOpacity>
 
             {/* Shuffle Button (Transparent background, changes to blue when active/clicked) */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.shuffleIconButton,
-                pressed && styles.shuffleIconButtonPressed,
-              ]}
+            <TouchableOpacity
+              activeOpacity={0.72}
+              style={styles.shuffleIconButton}
               onPress={handleShufflePress}
               hitSlop={8}
               accessibilityRole="button"
@@ -280,22 +272,20 @@ export function MyMusyxScreen({
                 size={18}
                 color={isShuffle ? theme.colors.primary : theme.colors.textSecondary}
               />
-            </Pressable>
+            </TouchableOpacity>
           </View>
 
           {/* Right: Sort Icon */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.sortIconButton,
-              pressed && styles.iconButtonPressed,
-            ]}
+          <TouchableOpacity
+            activeOpacity={0.72}
+            style={styles.sortIconButton}
             onPress={() => setIsSortMenuOpen(true)}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Sort songs"
           >
             <ArrowUpDown size={17} color={theme.colors.textPrimary} />
-          </Pressable>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -363,7 +353,7 @@ export function MyMusyxScreen({
       </Modal>
 
       {/* 6. PRIMARY CONTENT VIEWPORT (Keep-Alive) */}
-      <View style={styles.viewport}>
+      <Animated.View style={[styles.viewport, categoryTransition]}>
         {/* Songs List */}
         <View style={[styles.subScreen, activeView !== 'songs' && styles.subScreenHidden]}>
           <LibraryScreen
@@ -410,7 +400,7 @@ export function MyMusyxScreen({
           />
         </View>
 
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -438,9 +428,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarPressed: {
-    opacity: 0.7,
-  },
   avatarInner: {
     width: 36,
     height: 36,
@@ -463,9 +450,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchButtonPressed: {
-    opacity: 0.7,
-  },
   quickCardsRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -487,9 +471,6 @@ const styles = StyleSheet.create({
   quickCardActive: {
     borderColor: theme.colors.primary,
     backgroundColor: theme.colors.surfaceSubtle,
-  },
-  quickCardPressed: {
-    opacity: 0.8,
   },
   cardContent: {
     alignItems: 'center',
@@ -542,10 +523,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  playIconButtonPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.95 }],
-  },
   playIcon: {
     marginLeft: 2,
   },
@@ -557,18 +534,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  shuffleIconButtonPressed: {
-    opacity: 0.6,
-  },
   sortIconButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconButtonPressed: {
-    opacity: 0.7,
   },
   modalOverlay: {
     flex: 1,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, Pressable, Platform } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
 import { Headphones, Download } from 'lucide-react-native';
 import { theme } from '@/theme';
 
@@ -31,12 +31,10 @@ export function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarProps) {
           const iconColor = isActive ? theme.colors.primary : theme.colors.textMuted;
 
           return (
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.72}
               key={tab.id}
-              style={({ pressed }) => [
-                styles.tabItem,
-                pressed && styles.tabItemPressed,
-              ]}
+              style={styles.tabItem}
               onPress={() => onSelectTab(tab.id)}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
@@ -46,7 +44,7 @@ export function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarProps) {
                 size={25}
                 color={iconColor}
               />
-            </Pressable>
+            </TouchableOpacity>
           );
         })}
       </View>
@@ -74,9 +72,5 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 24,
     borderRadius: theme.borderRadius.full,
-  },
-  tabItemPressed: {
-    opacity: 0.7,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
 });

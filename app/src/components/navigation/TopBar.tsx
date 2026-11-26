@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, Pressable } from 'react-native';
-import { User } from 'lucide-react-native';
+import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { Settings } from 'lucide-react-native';
 import { theme } from '@/theme';
 
 interface TopBarProps {
@@ -11,18 +11,16 @@ interface TopBarProps {
 export function TopBar({ title, onOpenProfile }: TopBarProps) {
   return (
     <View style={styles.container}>
-      {/* Profile Avatar (Left) */}
-      <Pressable
-        style={({ pressed }) => [styles.avatarButton, pressed && styles.avatarPressed]}
+      <TouchableOpacity activeOpacity={0.72} style={styles.avatarButton}
         onPress={onOpenProfile}
         accessibilityRole="button"
-        accessibilityLabel="Open profile menu"
+        accessibilityLabel="Open settings"
         hitSlop={8}
       >
         <View style={styles.avatarInner}>
-          <User size={18} color={theme.colors.primary} />
+          <Settings size={18} color={theme.colors.primary} />
         </View>
-      </Pressable>
+      </TouchableOpacity>
 
       {/* Dynamic Screen Title (Center) */}
       <View style={styles.titleContainer}>
@@ -48,9 +46,6 @@ const styles = StyleSheet.create({
     padding: 2,
     width: 40,
     alignItems: 'flex-start',
-  },
-  avatarPressed: {
-    opacity: 0.7,
   },
   avatarInner: {
     width: 36,

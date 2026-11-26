@@ -1,9 +1,8 @@
 import React from 'react';
-import { StyleSheet, View, Text, Pressable, Image } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
 import { Play, Pause, SkipForward, Music } from 'lucide-react-native';
 import { usePlayer, usePlaybackProgress } from '@/hooks';
 import { useTrackArtwork } from '@/hooks/useTrackArtwork';
-import { feedback } from '@/services/nativePlaybackService';
 import { theme } from '@/theme';
 
 export function MiniPlayer() {
@@ -32,9 +31,10 @@ export function MiniPlayer() {
 
   return (
     <View style={styles.outerContainer}>
-      <Pressable
-        style={({ pressed }) => [styles.container, pressed && styles.containerPressed]}
-        onPress={() => { feedback(); openModal(); }}
+      <TouchableOpacity
+        activeOpacity={0.72}
+        style={styles.container}
+        onPress={openModal}
         accessibilityRole="button"
         accessibilityLabel={`Now playing ${currentTrack.title} by ${error || currentTrack.artist}. Tap to open full player.`}
       >
@@ -71,11 +71,11 @@ export function MiniPlayer() {
           {/* Quick Playback Controls */}
           <View style={styles.controlsRow}>
             {/* Play/Pause Glass Button */}
-            <Pressable
-              style={({ pressed }) => [styles.playButton, pressed && styles.playButtonPressed]}
+            <TouchableOpacity
+              activeOpacity={0.72}
+              style={styles.playButton}
               onPress={(e) => {
                 e.stopPropagation?.();
-                feedback();
                 void togglePlayPause();
               }}
               hitSlop={8}
@@ -87,14 +87,14 @@ export function MiniPlayer() {
               ) : (
                 <Play size={20} color="#ffffff" fill="#ffffff" style={{ marginLeft: 2 }} />
               )}
-            </Pressable>
+            </TouchableOpacity>
 
             {/* Next Track Button */}
-            <Pressable
-              style={({ pressed }) => [styles.skipButton, pressed && styles.skipButtonPressed]}
+            <TouchableOpacity
+              activeOpacity={0.72}
+              style={styles.skipButton}
               onPress={(e) => {
                 e.stopPropagation?.();
-                feedback();
                 void skipNext();
               }}
               hitSlop={8}
@@ -102,10 +102,10 @@ export function MiniPlayer() {
               accessibilityLabel="Skip to next track"
             >
               <SkipForward size={22} color="#ffffff" fill="#ffffff" />
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </View>
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -127,9 +127,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 10,
     elevation: 8,
-  },
-  containerPressed: {
-    backgroundColor: 'rgba(35, 44, 64, 0.96)',
   },
   progressTrack: {
     height: 2,
@@ -191,17 +188,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  playButtonPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-  },
   skipButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  skipButtonPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
 });

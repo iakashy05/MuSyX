@@ -28,7 +28,6 @@ export interface PlaybackProgress {
 const native = NativeModules.MuSyXPlayback as {
   command(payload: string): Promise<string>;
   progress(): Promise<PlaybackProgress>;
-  haptic?(kind: string): void;
   disconnect(): void;
   openEqualizer(): Promise<void>;
   addListener(eventName: string): void;
@@ -55,7 +54,3 @@ export const nativePlaybackService = {
     return emitter?.addListener('musyxPlaybackChanged', listener);
   },
 };
-
-export function feedback(kind: "tap" | "hold" | "confirm" = "tap") {
-  native?.haptic?.(kind);
-}

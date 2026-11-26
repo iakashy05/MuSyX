@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronDown, ChevronRight, FolderOpen, RotateCw, SlidersHorizontal, X } from 'lucide-react-native';
 import { useAudioLibrary, usePlayer } from '@/hooks';
 import { artworkService } from '@/services';
-import { feedback, nativePlaybackService } from '@/services/nativePlaybackService';
+import { nativePlaybackService } from '@/services/nativePlaybackService';
 import { theme } from '@/theme';
 
 interface ProfileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+type SettingsSection = 'folders' | 'sleep' | 'storage';
+const SLEEP_OPTIONS = [15, 30, 45, 60, 0];
 
 function SettingRow({ title, detail, icon, onPress, disabled }: {
   title: string;
@@ -19,25 +22,25 @@ function SettingRow({ title, detail, icon, onPress, disabled }: {
   disabled?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" disabled={disabled}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPress={() => { feedback(); onPress(); }}>
+    <TouchableOpacity activeOpacity={0.72} accessibilityRole="button" disabled={disabled}
+      style={styles.row}
+      onPress={onPress}>
       {icon}
       <View style={styles.label}>
         <Text style={styles.title}>{title}</Text>
         {detail && <Text style={styles.detail}>{detail}</Text>}
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 }
 
 export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   const { tracks, folders, excludedFolders, toggleExcludedFolder, hideShortClips, setHideShortClips, loading, refreshing, rescan } = useAudioLibrary();
-  const { clearHistory, reset } = usePlayer();
-  const [expanded, setExpanded] = useState<'folders' | 'storage' | null>(null);
+  const { clearHistory, reset, sleepRemaining, setSleepTimer } = usePlayer();
+  const [expanded, setExpanded] = useState<SettingsSection | null>(null);
   const busy = loading || refreshing;
   const accent = { true: theme.colors.primaryMuted, false: theme.colors.surfaceSubtle };
-  const toggle = (section: 'folders' | 'storage') => setExpanded((current) => current === section ? null : section);
+  const toggle = (section: SettingsSection) => setExpanded((current) => current === section ? null : section);
   const close = () => { setExpanded(null); onClose(); };
   const confirm = (title: string, button: string, action: () => Promise<void>) => {
     Alert.alert(title, undefined, [
@@ -53,10 +56,10 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
         <View style={styles.drawer} accessibilityViewIsModal>
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.heading}>Settings</Text>
-            <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel="Close settings"
-              onPress={() => { feedback(); close(); }}>
+            <TouchableOpacity activeOpacity={0.72} style={styles.close} accessibilityRole="button" accessibilityLabel="Close settings"
+              onPress={close}>
               <X size={22} color={theme.colors.textSecondary} />
-            </Pressable>
+            </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <Text style={styles.section}>Library</Text>
@@ -76,7 +79,7 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                   </View>
                   <Switch accessibilityLabel={'Include ' + id} value={enabled} trackColor={accent}
                     thumbColor={enabled ? theme.colors.primary : theme.colors.textMuted}
-                    onValueChange={() => { feedback(); toggleExcludedFolder(id); }} />
+                    onValueChange={() => toggleExcludedFolder(id)} />
                 </View>;
               }) : <Text style={styles.detail}>No music folders indexed</Text>}
             </View>}
@@ -84,11 +87,24 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
               <Text style={[styles.title, styles.label]}>Hide clips under 15s</Text>
               <Switch accessibilityLabel="Hide clips under 15 seconds" value={hideShortClips} trackColor={accent}
                 thumbColor={hideShortClips ? theme.colors.primary : theme.colors.textMuted}
-                onValueChange={(value) => { feedback(); setHideShortClips(value); }} />
+                onValueChange={setHideShortClips} />
             </View>
             <Text style={styles.section}>Playback</Text>
             <SettingRow title="Device equalizer" icon={<SlidersHorizontal size={18} color={theme.colors.textSecondary} />}
               onPress={() => { void nativePlaybackService.openEqualizer().catch((error) => Alert.alert('Equalizer', error.message)); }} />
+            <SettingRow title="Sleep timer" detail={sleepRemaining > 0 ? 'Timer active' : undefined}
+              icon={expanded === 'sleep'
+                ? <ChevronDown size={18} color={theme.colors.textSecondary} />
+                : <ChevronRight size={18} color={theme.colors.textSecondary} />}
+              onPress={() => toggle('sleep')} />
+            {expanded === 'sleep' && <View style={styles.indented}>
+              {SLEEP_OPTIONS.map((minutes) => (
+                <SettingRow key={minutes} title={minutes ? minutes + ' minutes' : 'Turn off timer'} onPress={() => {
+                  void setSleepTimer(minutes);
+                  setExpanded(null);
+                }} />
+              ))}
+            </View>}
             <View style={styles.divider} />
             <SettingRow title="Storage and history" icon={expanded === 'storage'
               ? <ChevronDown size={18} color={theme.colors.textSecondary} />
@@ -120,7 +136,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 32 },
   section: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '700', marginTop: 16, marginBottom: 4, marginLeft: 4 },
   row: { minHeight: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, gap: 10, paddingVertical: 7 },
-  pressed: { backgroundColor: theme.colors.surfaceSubtle },
   title: { color: theme.colors.textPrimary, fontSize: 15, fontWeight: '500' },
   label: { flex: 1 },
   detail: { color: theme.colors.textMuted, fontSize: 12, marginTop: 2 },

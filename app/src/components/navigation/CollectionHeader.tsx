@@ -1,16 +1,15 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
-import { feedback } from '@/services/nativePlaybackService';
 import { theme } from '@/theme';
 
 export function CollectionHeader({ title, onBack }: { title: string; onBack: () => void }) {
   return (
     <View style={styles.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.back}
-        onPress={() => { feedback(); onBack(); }}>
+      <TouchableOpacity activeOpacity={0.72} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}
+        onPress={onBack}>
         <ArrowLeft size={23} color={theme.colors.textPrimary} />
-      </Pressable>
+      </TouchableOpacity>
       <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</Text>
       <View style={styles.spacer} />
     </View>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  Animated,
   StyleSheet,
   View,
   Platform,
@@ -32,7 +33,7 @@ import {
 } from '@/components';
 import type { CollectionRoute } from '@/screens/MyMusyxScreen';
 import { CollectionHeader } from '@/components/navigation/CollectionHeader';
-import { feedback } from '@/services/nativePlaybackService';
+import { useScreenTransition } from '@/hooks/useScreenTransition';
 import { Track } from '@/types';
 import { theme } from '@/theme';
 
@@ -41,6 +42,7 @@ function AppContent() {
   const [playlistId, setPlaylistId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<RootTabType>('myMusyx');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const screenTransition = useScreenTransition(playlistId ?? collection ?? activeTab);
   const { currentTrack, isPlaying, playTrack, isModalVisible, closeModal } = usePlayer();
   const lastBackPressRef = useRef<number>(0);
 
@@ -107,12 +109,12 @@ function AppContent() {
       <StatusBar style="light" />
 
       {/* Primary Tab Viewport with Keep-Alive State (2 Tabs: My Music & Downloads) */}
-      <View style={styles.screenContainer}>
+      <Animated.View style={[styles.screenContainer, screenTransition]}>
         {/* My Music Tab (Core Offline Hub: Songs, Quick Cards, Folders, Playlists, Favorites, Recent) */}
         <View style={[styles.screenWrapper, (activeTab !== 'myMusyx' || collection !== null) && styles.screenHidden]}>
           <MyMusyxScreen
             isVisible={activeTab === "myMusyx" && collection === null}
-            onOpenCollection={(route) => { feedback(); setCollection(route); }}
+            onOpenCollection={setCollection}
             onSelectTrack={handleSelectTrack}
             currentTrackId={currentTrack?.id ?? null}
             isPlaying={isPlaying}
@@ -139,7 +141,7 @@ function AppContent() {
             onOpenProfile={() => setIsProfileOpen(true)}
           />
         </View>
-      </View>
+      </Animated.View>
 
       {/* Persistent Docked Mini-Player */}
       {hasMini && <MiniPlayer />}

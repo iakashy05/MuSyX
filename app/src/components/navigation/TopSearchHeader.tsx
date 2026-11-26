@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, TextInput, Pressable } from 'react-native';
-import { User, Search, X } from 'lucide-react-native';
+import { StyleSheet, View, TextInput, Pressable, TouchableOpacity } from 'react-native';
+import { Settings, Search, X } from 'lucide-react-native';
 import { theme } from '@/theme';
 
 interface TopSearchHeaderProps {
@@ -24,18 +24,16 @@ export function TopSearchHeader({
 }: TopSearchHeaderProps) {
   return (
     <View style={styles.container}>
-      {/* Profile Avatar (Left) */}
-      <Pressable
-        style={({ pressed }) => [styles.avatarButton, pressed && styles.avatarPressed]}
+      <TouchableOpacity activeOpacity={0.72} style={styles.avatarButton}
         onPress={onOpenProfile}
         accessibilityRole="button"
-        accessibilityLabel="Open profile menu"
+        accessibilityLabel="Open settings"
         hitSlop={6}
       >
         <View style={styles.avatarInner}>
-          <User size={18} color={theme.colors.primary} />
+          <Settings size={18} color={theme.colors.primary} />
         </View>
-      </Pressable>
+      </TouchableOpacity>
 
       {/* Pill Search Input (Center) */}
       <View style={styles.inputWrapper}>
@@ -84,9 +82,6 @@ const styles = StyleSheet.create({
   avatarButton: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  avatarPressed: {
-    opacity: 0.7,
   },
   avatarInner: {
     width: 38,
