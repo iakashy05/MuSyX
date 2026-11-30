@@ -29,7 +29,6 @@ const native = NativeModules.MuSyXPlayback as {
   command(payload: string): Promise<string>;
   progress(): Promise<PlaybackProgress>;
   disconnect(): void;
-  openEqualizer(): Promise<void>;
   addListener(eventName: string): void;
   removeListeners(count: number): void;
 } | undefined;
@@ -49,7 +48,6 @@ export const nativePlaybackService = {
   },
   progress: () => native?.progress(),
   disconnect: () => native?.disconnect(),
-  openEqualizer: () => native ? native.openEqualizer() : Promise.reject(new Error("Requires the MuSyX Android build.")),
   subscribe(listener: () => void) {
     return emitter?.addListener('musyxPlaybackChanged', listener);
   },

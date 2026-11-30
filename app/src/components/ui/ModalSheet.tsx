@@ -40,7 +40,7 @@ export function ModalSheet({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Dismiss sheet" />
 
         <View style={[styles.sheet, { maxHeight }]}>
           {showHandle && (
@@ -79,17 +79,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.72)',
     justifyContent: 'flex-end',
+    paddingHorizontal: 12,
+    paddingBottom: 12,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
   sheet: {
     backgroundColor: theme.colors.surfaceElevated,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderColor: theme.colors.borderLight,
-    paddingBottom: 24,
+    borderRadius: 24,
+    overflow: 'hidden',
+    paddingBottom: 14,
   },
   handleContainer: {
     alignItems: 'center',

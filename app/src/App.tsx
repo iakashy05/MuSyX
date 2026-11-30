@@ -6,7 +6,6 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   BackHandler,
-  ToastAndroid,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -31,22 +30,21 @@ import {
   RootTabType,
   ProfileDrawer,
 } from '@/components';
+import type { PlaylistSelection } from '@/screens/PlaylistsScreen';
 import type { CollectionRoute } from '@/screens/MyMusyxScreen';
-import { CollectionHeader } from '@/components/navigation/CollectionHeader';
 import { useScreenTransition } from '@/hooks/useScreenTransition';
 import { Track } from '@/types';
 import { theme } from '@/theme';
 
 function AppContent() {
   const [collection, setCollection] = useState<CollectionRoute | null>(null);
-  const [playlistId, setPlaylistId] = useState<string | null>(null);
+  const [playlistSelection, setPlaylistSelection] = useState<PlaylistSelection | null>(null);
   const [activeTab, setActiveTab] = useState<RootTabType>('myMusyx');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const screenTransition = useScreenTransition(playlistId ?? collection ?? activeTab);
+  const screenTransition = useScreenTransition(playlistSelection ? playlistSelection.kind + ":" + playlistSelection.id : collection ?? activeTab);
   const { currentTrack, isPlaying, playTrack, isModalVisible, closeModal } = usePlayer();
-  const lastBackPressRef = useRef<number>(0);
 
-  const closeCollection = () => { setPlaylistId(null); setCollection(null); };
+  const closeCollection = () => { setPlaylistSelection(null); setCollection(null); };
 
   // Layered Android hardware back button handler
   const backAction = useRef<() => boolean>(() => false);
@@ -63,8 +61,8 @@ function AppContent() {
       return true;
     }
 
-    if (collection === "playlists" && playlistId) {
-      setPlaylistId(null);
+    if (collection === "playlists" && playlistSelection) {
+      setPlaylistSelection(null);
       return true;
     }
 
@@ -79,18 +77,7 @@ function AppContent() {
       return true;
     }
 
-    // 4. On root screen, require double-tap back within 2 seconds to exit
-    const now = Date.now();
-    if (now - lastBackPressRef.current < 2000) {
-      BackHandler.exitApp();
-      return true;
-    }
-
-    lastBackPressRef.current = now;
-    if (Platform.OS === 'android') {
-      ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
-    }
-    return true;
+    return false;
   };
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => backAction.current());
@@ -113,7 +100,6 @@ function AppContent() {
         {/* My Music Tab (Core Offline Hub: Songs, Quick Cards, Folders, Playlists, Favorites, Recent) */}
         <View style={[styles.screenWrapper, (activeTab !== 'myMusyx' || collection !== null) && styles.screenHidden]}>
           <MyMusyxScreen
-            isVisible={activeTab === "myMusyx" && collection === null}
             onOpenCollection={setCollection}
             onSelectTrack={handleSelectTrack}
             currentTrackId={currentTrack?.id ?? null}
@@ -123,16 +109,10 @@ function AppContent() {
           />
         </View>
 
-        {collection === "favorites" && <View style={styles.screenWrapper}>
-          <CollectionHeader title="Favourites" onBack={closeCollection} />
-          <FavoritesScreen {...collectionProps} onNavigateToLibrary={closeCollection} />
-        </View>}
+        {collection === "favorites" && <FavoritesScreen {...collectionProps} onNavigateToLibrary={closeCollection} />}
         {collection === "playlists" && <PlaylistsScreen {...collectionProps} onBack={closeCollection}
-          selectedPlaylistId={playlistId} onSelectPlaylist={setPlaylistId} />}
-        {collection === "recent" && <View style={styles.screenWrapper}>
-          <CollectionHeader title="Recent" onBack={closeCollection} />
-          <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />
-        </View>}
+          selection={playlistSelection} onSelect={setPlaylistSelection} />}
+        {collection === "recent" && <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />}
 
         {/* Downloads Tab (Python Downloader Backend Hub) */}
         <View style={[styles.screenWrapper, activeTab !== 'downloads' && styles.screenHidden]}>

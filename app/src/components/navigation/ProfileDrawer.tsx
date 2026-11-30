@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
-import { ChevronDown, ChevronRight, FolderOpen, RotateCw, SlidersHorizontal, X } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, FolderOpen, X } from 'lucide-react-native';
 import { useAudioLibrary, usePlayer } from '@/hooks';
 import { artworkService } from '@/services';
-import { nativePlaybackService } from '@/services/nativePlaybackService';
 import { theme } from '@/theme';
 
 interface ProfileDrawerProps {
@@ -14,15 +13,14 @@ interface ProfileDrawerProps {
 type SettingsSection = 'folders' | 'sleep' | 'storage';
 const SLEEP_OPTIONS = [15, 30, 45, 60, 0];
 
-function SettingRow({ title, detail, icon, onPress, disabled }: {
+function SettingRow({ title, detail, icon, onPress }: {
   title: string;
   detail?: string;
   icon?: React.ReactNode;
   onPress: () => void;
-  disabled?: boolean;
 }) {
   return (
-    <TouchableOpacity activeOpacity={0.72} accessibilityRole="button" disabled={disabled}
+    <TouchableOpacity activeOpacity={0.72} accessibilityRole="button"
       style={styles.row}
       onPress={onPress}>
       {icon}
@@ -35,10 +33,9 @@ function SettingRow({ title, detail, icon, onPress, disabled }: {
 }
 
 export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
-  const { tracks, folders, excludedFolders, toggleExcludedFolder, hideShortClips, setHideShortClips, loading, refreshing, rescan } = useAudioLibrary();
+  const { folders, excludedFolders, toggleExcludedFolder } = useAudioLibrary();
   const { clearHistory, reset, sleepRemaining, setSleepTimer } = usePlayer();
   const [expanded, setExpanded] = useState<SettingsSection | null>(null);
-  const busy = loading || refreshing;
   const accent = { true: theme.colors.primaryMuted, false: theme.colors.surfaceSubtle };
   const toggle = (section: SettingsSection) => setExpanded((current) => current === section ? null : section);
   const close = () => { setExpanded(null); onClose(); };
@@ -63,8 +60,6 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
           </View>
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <Text style={styles.section}>Library</Text>
-            <SettingRow title={busy ? 'Scanning music…' : 'Rescan music'} detail={tracks.length + (tracks.length === 1 ? ' track' : ' tracks')}
-              icon={<RotateCw size={18} color={theme.colors.textSecondary} />} onPress={rescan} disabled={busy} />
             <SettingRow title="Music folders" icon={expanded === 'folders'
               ? <ChevronDown size={18} color={theme.colors.textSecondary} />
               : <FolderOpen size={18} color={theme.colors.textSecondary} />}
@@ -83,15 +78,7 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
                 </View>;
               }) : <Text style={styles.detail}>No music folders indexed</Text>}
             </View>}
-            <View style={styles.row}>
-              <Text style={[styles.title, styles.label]}>Hide clips under 15s</Text>
-              <Switch accessibilityLabel="Hide clips under 15 seconds" value={hideShortClips} trackColor={accent}
-                thumbColor={hideShortClips ? theme.colors.primary : theme.colors.textMuted}
-                onValueChange={setHideShortClips} />
-            </View>
             <Text style={styles.section}>Playback</Text>
-            <SettingRow title="Device equalizer" icon={<SlidersHorizontal size={18} color={theme.colors.textSecondary} />}
-              onPress={() => { void nativePlaybackService.openEqualizer().catch((error) => Alert.alert('Equalizer', error.message)); }} />
             <SettingRow title="Sleep timer" detail={sleepRemaining > 0 ? 'Timer active' : undefined}
               icon={expanded === 'sleep'
                 ? <ChevronDown size={18} color={theme.colors.textSecondary} />

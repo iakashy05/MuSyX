@@ -3,7 +3,6 @@ package app.musyx.player.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
-import android.media.audiofx.AudioEffect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -51,7 +50,6 @@ class PlaybackService : MediaSessionService() {
   private var error: String? = null
   private var navigation = false
   private var pendingRecovery = false
-  private var effectsSession = C.AUDIO_SESSION_ID_UNSET
   private val failedIds = mutableSetOf<String>()
   private var artworkRequest = 0
   private var lastHistoryId: String? = null
@@ -85,7 +83,6 @@ class PlaybackService : MediaSessionService() {
       .build()
     player.setMaxSeekToPreviousPositionMs(3_000)
     player.repeatMode = Player.REPEAT_MODE_ALL
-    updateEffectsSession(player.audioSessionId)
     restore()
     val activity = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     session = MediaSession.Builder(this, player)
@@ -137,7 +134,6 @@ class PlaybackService : MediaSessionService() {
         }
       }
 
-      override fun onAudioSessionIdChanged(audioSessionId: Int) = updateEffectsSession(audioSessionId)
 
       override fun onPlayerError(exception: PlaybackException) {
         val failed = currentId()
@@ -180,7 +176,6 @@ class PlaybackService : MediaSessionService() {
   override fun onDestroy() {
     checkpoint()
     artworkRequest++
-    updateEffectsSession(C.AUDIO_SESSION_ID_UNSET)
     handler.removeCallbacksAndMessages(null)
     session.release()
     player.release()
@@ -226,10 +221,6 @@ class PlaybackService : MediaSessionService() {
       return try {
         val payload = JSONObject(args.getString("payload") ?: "{}")
         val action = payload.optString("action")
-        if (action == "equalizer") {
-          check(effectsSession != C.AUDIO_SESSION_ID_UNSET) { "Play a song before opening the equalizer." }
-          return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt("audioSessionId", effectsSession) }))
-        }
         if (action != "snapshot") {
           navigation = true
           try { dispatch(action, payload) } finally { navigation = false }
@@ -540,21 +531,6 @@ class PlaybackService : MediaSessionService() {
       }
     }
     if (changed) saveQueue()
-  }
-
-  private fun updateEffectsSession(id: Int) {
-    if (effectsSession == id) return
-    if (effectsSession != C.AUDIO_SESSION_ID_UNSET) broadcastEffect(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, effectsSession)
-    effectsSession = id
-    if (id != C.AUDIO_SESSION_ID_UNSET) broadcastEffect(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION, id)
-  }
-
-  private fun broadcastEffect(action: String, id: Int) {
-    sendBroadcast(Intent(action).apply {
-      putExtra(AudioEffect.EXTRA_AUDIO_SESSION, id)
-      putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-      putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-    })
   }
 
   private fun snapshot(knownQueueVersion: String) = JSONObject()

@@ -9,6 +9,7 @@ import { theme } from '@/theme';
 interface TrackListItemProps {
   track: Track;
   isPlaying?: boolean;
+  isCurrent?: boolean;
   onPress?: (track: Track) => void;
   onMorePress?: (track: Track) => void;
 }
@@ -16,6 +17,7 @@ interface TrackListItemProps {
 export const TrackListItem = memo(function TrackListItem({
   track,
   isPlaying = false,
+  isCurrent = isPlaying,
   onPress,
   onMorePress,
 }: TrackListItemProps) {
@@ -28,14 +30,13 @@ export const TrackListItem = memo(function TrackListItem({
       style={({ pressed }) => [
         styles.container,
         pressed && styles.pressed,
-        isPlaying && styles.playingContainer,
       ]}
       onPress={() => onPress?.(track)}
       accessibilityRole="button"
       accessibilityLabel={`Play ${track.title} by ${track.artist}`}
     >
       {/* Artwork Thumbnail */}
-      <View style={[styles.artworkContainer, isPlaying && !showArtwork && styles.artworkPlaying]}>
+      <View style={[styles.artworkContainer, isCurrent && !showArtwork && styles.artworkPlaying]}>
         {showArtwork && artworkUri ? (
           <>
             <Image
@@ -44,13 +45,13 @@ export const TrackListItem = memo(function TrackListItem({
               resizeMode="cover"
               onError={onArtworkError}
             />
-            {isPlaying && (
+            {isCurrent && (
               <View style={styles.artworkPlayingOverlay}>
                 <Play size={16} color="#ffffff" fill="#ffffff" />
               </View>
             )}
           </>
-        ) : isPlaying ? (
+        ) : isCurrent ? (
           <Play size={18} color="#000000" fill="#000000" />
         ) : (
           <Music size={20} color={theme.colors.textSecondary} />
@@ -59,7 +60,7 @@ export const TrackListItem = memo(function TrackListItem({
 
       {/* Track Info (Title + Artist) */}
       <View style={styles.infoContainer}>
-        <Text style={[styles.title, isPlaying && styles.titlePlaying]} numberOfLines={1}>
+        <Text style={[styles.title, isCurrent && styles.titlePlaying]} numberOfLines={1}>
           {track.title}
         </Text>
         <Text style={styles.artist} numberOfLines={1}>
@@ -101,9 +102,6 @@ const styles = StyleSheet.create({
   },
   pressed: {
     backgroundColor: theme.colors.surfaceSubtle,
-  },
-  playingContainer: {
-    backgroundColor: theme.colors.primaryMuted,
   },
   artworkContainer: {
     width: 48,

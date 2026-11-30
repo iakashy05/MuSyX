@@ -23,7 +23,6 @@ The app needs a native Android build for Media3 playback and the library, artwor
 | `QueueOrder.kt` and `QueuePanel.tsx` | Use unique IDs for queue occurrences, maintain the playback order, and let users jump, append, Play Next, drag, remove, and clear upcoming songs. |
 | `ArtworkModule.kt` and `useAudioLibrary.ts` | Read the audio index from all mounted MediaStore volumes, normalize track durations and metadata, and maintain an atomic cache of the index. The library refreshes after a permission check and saves sorting, folder exclusions, short-clip filtering, and MuSyX-specific metadata edits. |
 | `ArtworkCache.kt` | Generates up to 512-pixel thumbnails on demand, keys them by URI and file modification time, and prunes the thumbnail cache to 32 MiB. |
-| `LocalDocumentsModule.kt` | Uses Android's document picker for M3U/M3U8 playlist files. Playlist import maps entries to library tracks on the device. |
 
 ### Playback behavior
 
@@ -33,7 +32,7 @@ The app needs a native Android build for Media3 playback and the library, artwor
 - A cold app launch restores the queue paused. The service stores the playback cursor separately from the queue order. It checkpoints after changes and at intervals while audio plays. Reset Playback State stops audio and clears the queue. Recent history and artwork have separate settings.
 - The library refresh can reconnect saved queue entries to refreshed MediaStore records. If a source cannot be read during playback, the service reports the error and tries the next available queued entry.
 - Now Playing offers a sleep timer with 15-, 30-, 45-, and 60-minute presets. Swipe down on the header or artwork to close it. Device Equalizer opens the system effects panel on supported devices.
-- Playlists support rename, reorder, and local file import/export. Track details supports title, artist, and album overrides within MuSyX. These edits are stored in app data.
+- MuSyX playlists support renaming and reordering. Device folders are available in the same list. Track details supports title, artist, and album overrides within MuSyX. These edits are stored in app data.
 
 ### Validation
 
@@ -52,7 +51,7 @@ Set-Location app/android
 | Add two occurrences of the same track, enable shuffle, then insert and move items | Queue edits target the selected occurrence and the displayed order matches playback. |
 | Disconnect earbuds or play audio in another app | Android audio routing and focus determine whether MuSyX pauses or yields to the interruption. |
 | Rescan a large library, remove an SD card, or revoke Music and Audio permission | The app handles unavailable media and refreshes the library when access returns. |
-| Import and export a multi-folder playlist | Playlist entries resolve to local tracks. |
+| Open a device folder and a MuSyX playlist | Each opens its own song list and playback controls. |
 
 Native playlist transitions are used for compatible files. Crossfade and writing embedded tags back into audio files are still open. Device testing is needed for playback transitions, Bluetooth, lock-screen controls, and memory behavior.
 

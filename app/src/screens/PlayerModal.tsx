@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
   useAnimatedValue,
   Image,
-  PanResponder,
+  type GestureResponderEvent,
 } from 'react-native';
 import {
   ChevronDown,
@@ -26,10 +26,10 @@ import {
   ListMusic,
   Music,
   Heart,
+  EllipsisVertical,
 } from 'lucide-react-native';
-import { usePlayer, useFavorites, usePlaybackProgress } from '@/hooks';
+import { usePlayer, useFavorites, usePlaybackProgress, useTrackActions } from '@/hooks';
 import { useTrackArtwork } from '@/hooks/useTrackArtwork';
-import { useScreenTransition } from '@/hooks/useScreenTransition';
 import { QueuePanel } from '@/components/player/QueuePanel';
 import { Slider } from '@/components/ui';
 import { formatDuration } from '@/utils';
@@ -52,6 +52,12 @@ export function PlayerModal() {
   } = usePlayer();
 
   const { isFavorite, toggleFavorite } = useFavorites();
+  const trackActions = useTrackActions();
+  const swipeStart = useRef<{ x: number; y: number; time: number; lastY: number; lastTime: number; velocity: number } | null>(null);
+  const swipeEngaged = useRef(false);
+  const exitingBySwipe = useRef(false);
+  const horizontalGesture = useRef(false);
+  const ignoreSeek = useRef(false);
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
@@ -60,9 +66,8 @@ export function PlayerModal() {
   const hasPresented = useRef(false);
   const { width, height } = useWindowDimensions();
   const translateY = useAnimatedValue(height);
-  const panelTransition = useScreenTransition(queueVisible ? 'queue' : 'player');
   const open = isModalVisible && !!currentTrack;
-  const artworkSize = Math.min(width - 64, height * 0.42, 320);
+  const artworkSize = Math.max(100, Math.min(width - 48, height - 366, 360));
   const { artwork: modalArtwork, onArtworkError } = useTrackArtwork(open || presented ? currentTrack : null);
   const progress = usePlaybackProgress(open && !queueVisible);
   const position = progress.entryId === currentEntryId ? progress.position : 0;
@@ -95,24 +100,94 @@ export function PlayerModal() {
   }, [height, open, translateY]);
   useEffect(() => { setIsScrubbing(false); }, [currentEntryId]);
 
-  const swipe = useMemo(() => {
-    const restore = () => {
-      Animated.timing(translateY, {
-        toValue: 0, duration: 170, easing: Easing.out(Easing.cubic),
-        isInteraction: false, useNativeDriver: true,
-      }).start();
+  const startSwipe = ({ nativeEvent }: GestureResponderEvent) => {
+    if (exitingBySwipe.current) return true;
+    if (!open || queueVisible || nativeEvent.touches.length !== 1) {
+      if (!swipeEngaged.current) swipeStart.current = null;
+      return false;
+    }
+    horizontalGesture.current = false;
+    ignoreSeek.current = false;
+    swipeStart.current = {
+      x: nativeEvent.pageX, y: nativeEvent.pageY, time: nativeEvent.timestamp,
+      lastY: nativeEvent.pageY, lastTime: nativeEvent.timestamp, velocity: 0,
     };
-    return PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, { dx, dy }) => open && dy > 10 && dy > Math.abs(dx) * 1.4,
-      onPanResponderGrant: () => translateY.stopAnimation(),
-      onPanResponderMove: (_, { dy }) => translateY.setValue(Math.max(0, dy)),
-      onPanResponderRelease: (_, { dy, vy }) => {
-        if (dy > 96 || (dy > 38 && vy > 0.65)) closeModal();
-        else restore();
-      },
-      onPanResponderTerminate: restore,
-    });
-  }, [closeModal, open, translateY]);
+    return false;
+  };
+
+  const shouldDrag = ({ nativeEvent }: GestureResponderEvent) => {
+    const start = swipeStart.current;
+    if (!open || queueVisible || !start || horizontalGesture.current || nativeEvent.touches.length !== 1) return false;
+    const dy = nativeEvent.pageY - start.y;
+    const dx = Math.abs(nativeEvent.pageX - start.x);
+    if (dx > 9 && dx > Math.abs(dy)) {
+      horizontalGesture.current = true;
+      return false;
+    }
+    return dy > 8 && dy > dx * 1.25;
+  };
+
+  const dragPlayer = (event: GestureResponderEvent) => {
+    const { nativeEvent } = event;
+    if (!swipeEngaged.current) {
+      if (!shouldDrag(event)) return;
+      swipeEngaged.current = true;
+      ignoreSeek.current = true;
+      setIsScrubbing(false);
+    }
+    const start = swipeStart.current;
+    if (start && nativeEvent.touches.length === 1) {
+      const elapsed = nativeEvent.timestamp - start.lastTime;
+      if (elapsed > 0) start.velocity = (nativeEvent.pageY - start.lastY) / elapsed;
+      start.lastY = nativeEvent.pageY;
+      start.lastTime = nativeEvent.timestamp;
+      translateY.setValue(Math.max(0, start.lastY - start.y));
+    }
+  };
+
+  const restorePlayer = () => {
+    swipeStart.current = null;
+    if (!swipeEngaged.current) return;
+    swipeEngaged.current = false;
+    Animated.timing(translateY, {
+      toValue: 0, duration: 170, easing: Easing.out(Easing.cubic),
+      isInteraction: false, useNativeDriver: true,
+    }).start();
+  };
+
+  const finishSwipe = ({ nativeEvent }: GestureResponderEvent) => {
+    if (nativeEvent.touches.length > 0) {
+      restorePlayer();
+      return;
+    }
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (start && swipeEngaged.current) {
+      const dy = nativeEvent.pageY - start.y;
+      const dx = Math.abs(nativeEvent.pageX - start.x);
+      const elapsed = nativeEvent.timestamp - start.time;
+      if (dy > dx * 1.25 && (dy >= 64 || (dy >= 30 && elapsed > 0 && dy / elapsed >= 0.4))) {
+        swipeEngaged.current = false;
+        exitingBySwipe.current = true;
+        const remaining = Math.max(0, height - Math.max(0, start.lastY - start.y));
+        const recentVelocity = nativeEvent.timestamp - start.lastTime < 80 ? start.velocity : 0;
+        const exitDuration = Math.max(100, Math.min(260, 2 * remaining / Math.max(2, recentVelocity)));
+        // Continue from the last rendered drag position before changing modal visibility.
+        Animated.timing(translateY, {
+          toValue: height, duration: exitDuration, easing: Easing.out(Easing.quad),
+          isInteraction: false, useNativeDriver: true,
+        }).start(({ finished }) => {
+          exitingBySwipe.current = false;
+          if (!finished) return;
+          hasPresented.current = false;
+          setPresented(false);
+          closeModal();
+        });
+        return;
+      }
+    }
+    restorePlayer();
+  };
 
   if (!currentTrack) {
     return null;
@@ -125,12 +200,14 @@ export function PlayerModal() {
   const currentDisplayPosition = isScrubbing ? scrubValue : Math.min(position, effectiveDuration || position);
 
   const handleValueChange = (val: number) => {
+    if (ignoreSeek.current) return;
     setIsScrubbing(true);
     setScrubValue(val);
   };
 
   const handleSlidingComplete = async (val: number) => {
     setIsScrubbing(false);
+    if (ignoreSeek.current) return;
     await seekTo(val);
   };
 
@@ -142,47 +219,68 @@ export function PlayerModal() {
       statusBarTranslucent={true}
       onRequestClose={() => queueVisible ? setQueueVisible(false) : closeModal()}
     >
-      <Animated.View
-        pointerEvents={open ? 'auto' : 'none'}
-        style={[styles.modalContainer, { transform: [{ translateY }] }]}
+      {/* Observe touch events even when a child such as the slider keeps responder ownership. */}
+      <View
+        collapsable={false}
+        style={styles.gestureRoot}
+        onStartShouldSetResponderCapture={startSwipe}
+        onStartShouldSetResponder={() => open && !queueVisible}
+        onMoveShouldSetResponderCapture={shouldDrag}
+        onTouchMove={dragPlayer}
+        onTouchEnd={finishSwipe}
+        onTouchCancel={restorePlayer}
+        onResponderTerminate={restorePlayer}
+        onResponderTerminationRequest={() => false}
       >
-        <Animated.View style={[styles.panel, panelTransition]}>
-          {queueVisible ? <QueuePanel onClose={() => setQueueVisible(false)} /> : <>
-            <View style={styles.swipeArea} {...swipe.panHandlers}>
-              <View style={styles.header}>
-                <TouchableOpacity
-                  activeOpacity={0.72}
-                  style={styles.dismissButton}
-                  onPress={closeModal}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close player"
-                >
-                  <ChevronDown size={28} color={theme.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
+        <Animated.View
+          pointerEvents={open ? 'auto' : 'none'}
+          style={[styles.modalContainer, { transform: [{ translateY }] }]}
+        >
+          <View style={styles.panel} accessibilityElementsHidden={queueVisible}
+            importantForAccessibility={queueVisible ? "no-hide-descendants" : "auto"}>
+            <View style={styles.header}>
+              <TouchableOpacity
+                activeOpacity={0.72}
+                style={styles.dismissButton}
+                onPress={closeModal}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Close player"
+              >
+                <ChevronDown size={28} color={theme.colors.textPrimary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.72}
+                style={styles.dismissButton}
+                accessibilityRole="button"
+                accessibilityLabel="More song options"
+                onPress={() => trackActions?.openMenu(currentTrack, { nowPlaying: true })}
+              >
+                <EllipsisVertical size={24} color={theme.colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
 
-              {/* Center Artwork Card */}
-              <View style={styles.artworkSection}>
+            <View style={styles.trackBody}>
+              <View style={styles.artworkSection} pointerEvents="none">
                 <View style={[styles.artworkCard, { width: artworkSize, height: artworkSize }]}>
                   {showArtwork && modalArtwork ? (
-                    <Image
-                      source={{ uri: modalArtwork }}
-                      style={styles.fullArtworkImage}
-                      resizeMode="cover"
-                      onError={onArtworkError}
-                    />
+                      <Image
+                        source={{ uri: modalArtwork }}
+                        style={styles.fullArtworkImage}
+                        resizeMode="cover"
+                        onError={onArtworkError}
+                      />
                   ) : (
-                    /* Vinyl aesthetic rings fallback */
-                    <View style={styles.vinylRingOuter}>
-                      <View style={styles.vinylRingInner}>
-                        <View style={styles.artworkCenterIcon}>
-                          <Music size={64} color={theme.colors.primary} />
+                      /* Vinyl aesthetic rings fallback */
+                      <View style={styles.vinylRingOuter}>
+                        <View style={styles.vinylRingInner}>
+                          <View style={styles.artworkCenterIcon}>
+                            <Music size={64} color={theme.colors.primary} />
+                          </View>
                         </View>
                       </View>
-                    </View>
                   )}
-                </View>
+                  </View>
               </View>
 
               {/* Track Title, Artist & Actions */}
@@ -212,96 +310,99 @@ export function PlayerModal() {
                   </TouchableOpacity>
                 </View>
               </View>
+
             </View>
 
-            {/* Seeker / Slider */}
-            <View style={styles.seekerSection}>
-              <Slider
-                value={Math.max(0, Math.min(currentDisplayPosition, effectiveDuration))}
-                minimumValue={0}
-                maximumValue={effectiveDuration > 0 ? effectiveDuration : 1}
-                step={1}
-                onValueChange={handleValueChange}
-                onSlidingComplete={handleSlidingComplete}
-              />
-              <View style={styles.timeRow}>
-                <Text style={styles.timeText}>{formatDuration(currentDisplayPosition)}</Text>
-                <Text style={styles.timeText}>{formatDuration(effectiveDuration)}</Text>
+            <View>
+              {/* Seeker / Slider */}
+              <View style={styles.seekerSection}>
+                <Slider
+                  value={Math.max(0, Math.min(currentDisplayPosition, effectiveDuration))}
+                  minimumValue={0}
+                  maximumValue={effectiveDuration > 0 ? effectiveDuration : 1}
+                  step={1}
+                  onValueChange={handleValueChange}
+                  onSlidingComplete={handleSlidingComplete}
+                />
+                <View style={styles.timeRow}>
+                  <Text style={styles.timeText}>{formatDuration(currentDisplayPosition)}</Text>
+                  <Text style={styles.timeText}>{formatDuration(effectiveDuration)}</Text>
+                </View>
               </View>
+              {/* Playback controls */}
+              <View style={styles.controlsSection}>
+                <TouchableOpacity
+                  activeOpacity={0.72}
+                  style={styles.secondaryControl}
+                  onPress={() => { void cyclePlaybackMode(); }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={playbackMode === "one" ? "Repeat one" : playbackMode === "shuffle" ? "Shuffle" : "Loop"}
+                  accessibilityHint="Change playback mode"
+                >
+                  {playbackMode === "one" ? <Repeat1 size={22} color={theme.colors.textPrimary} />
+                    : playbackMode === "shuffle" ? <Shuffle size={22} color={theme.colors.textPrimary} />
+                      : <Repeat size={22} color={theme.colors.textPrimary} />}
+                </TouchableOpacity>
+
+                {/* Previous Track */}
+                <TouchableOpacity
+                  activeOpacity={0.72}
+                  style={styles.secondaryControl}
+                  onPress={() => { void skipPrevious(); }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous song"
+                >
+                  <SkipBack size={28} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
+                </TouchableOpacity>
+
+                {/* Big Play / Pause Button */}
+                <TouchableOpacity
+                  activeOpacity={0.72}
+                  style={styles.playPauseButton}
+                  onPress={() => { void togglePlayPause(); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+                >
+                  {isPlaying ? (
+                    <Pause size={32} color="#ffffff" fill="#ffffff" />
+                  ) : (
+                    <Play size={32} color="#ffffff" fill="#ffffff" style={{ marginLeft: 3 }} />
+                  )}
+                </TouchableOpacity>
+
+                {/* Next Track */}
+                <TouchableOpacity
+                  activeOpacity={0.72}
+                  style={styles.secondaryControl}
+                  onPress={() => { void skipNext(); }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next song"
+                >
+                  <SkipForward size={28} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
+                </TouchableOpacity>
+
+                {/* Queue */}
+                <TouchableOpacity
+                  activeOpacity={0.72}
+                  style={styles.secondaryControl}
+                  onPress={() => setQueueVisible(true)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Current Queue"
+                >
+                  <ListMusic size={22} color={theme.colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+
+              {error && <Text accessibilityLiveRegion="polite" numberOfLines={2} style={styles.statusText}>{error}</Text>}
             </View>
-
-            {/* Playback controls */}
-            <View style={styles.controlsSection}>
-              <TouchableOpacity
-                activeOpacity={0.72}
-                style={styles.secondaryControl}
-                onPress={() => { void cyclePlaybackMode(); }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={playbackMode === "one" ? "Repeat one" : playbackMode === "shuffle" ? "Shuffle" : "Loop"}
-                accessibilityHint="Change playback mode"
-              >
-                {playbackMode === "one" ? <Repeat1 size={22} color={theme.colors.textPrimary} />
-                  : playbackMode === "shuffle" ? <Shuffle size={22} color={theme.colors.textPrimary} />
-                    : <Repeat size={22} color={theme.colors.textPrimary} />}
-              </TouchableOpacity>
-
-              {/* Previous Track */}
-              <TouchableOpacity
-                activeOpacity={0.72}
-                style={styles.secondaryControl}
-                onPress={() => { void skipPrevious(); }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Previous song"
-              >
-                <SkipBack size={28} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
-              </TouchableOpacity>
-
-              {/* Big Play / Pause Button */}
-              <TouchableOpacity
-                activeOpacity={0.72}
-                style={styles.playPauseButton}
-                onPress={() => { void togglePlayPause(); }}
-                accessibilityRole="button"
-                accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-              >
-                {isPlaying ? (
-                  <Pause size={32} color="#ffffff" fill="#ffffff" />
-                ) : (
-                  <Play size={32} color="#ffffff" fill="#ffffff" style={{ marginLeft: 3 }} />
-                )}
-              </TouchableOpacity>
-
-              {/* Next Track */}
-              <TouchableOpacity
-                activeOpacity={0.72}
-                style={styles.secondaryControl}
-                onPress={() => { void skipNext(); }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Next song"
-              >
-                <SkipForward size={28} color={theme.colors.textPrimary} fill={theme.colors.textPrimary} />
-              </TouchableOpacity>
-
-              {/* Queue */}
-              <TouchableOpacity
-                activeOpacity={0.72}
-                style={styles.secondaryControl}
-                onPress={() => setQueueVisible(true)}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Current Queue"
-              >
-                <ListMusic size={22} color={theme.colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-
-            {error && <Text accessibilityLiveRegion="polite" numberOfLines={2} style={styles.statusText}>{error}</Text>}
-          </>}
+          </View>
         </Animated.View>
-      </Animated.View>
+        {open && queueVisible && <QueuePanel onClose={() => setQueueVisible(false)} />}
+      </View>
     </Modal>
   );
 }
@@ -313,15 +414,15 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
     paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) + 12 : 44,
     paddingHorizontal: 24,
-    paddingBottom: 24,
+    paddingBottom: 22,
   },
+  gestureRoot: { flex: 1 },
   panel: { flex: 1 },
-  swipeArea: { flex: 1, justifyContent: 'space-between' },
+  trackBody: { flex: 1, justifyContent: 'flex-end', paddingBottom: 55 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    marginBottom: 16,
+    justifyContent: 'space-between',
   },
   dismissButton: {
     width: 40,
@@ -333,7 +434,6 @@ const styles = StyleSheet.create({
   artworkSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 12,
   },
   artworkCard: {
     backgroundColor: theme.colors.surfaceElevated,
@@ -385,7 +485,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginVertical: 12,
+    marginTop: 20,
+    marginBottom: 2,
   },
   metaTextWrapper: {
     flex: 1,
@@ -416,7 +517,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   seekerSection: {
-    marginVertical: 4,
+    marginTop: 2,
   },
   timeRow: {
     flexDirection: 'row',
@@ -433,7 +534,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginVertical: 12,
+    marginTop: 18,
+    marginBottom: 12,
     paddingHorizontal: 8,
   },
   secondaryControl: {
@@ -445,9 +547,9 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   playPauseButton: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: theme.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',

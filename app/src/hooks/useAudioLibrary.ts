@@ -4,7 +4,7 @@ import type { Track, TrackSortOption, SortDirection, TrackMetadata } from '@/typ
 import { artworkService, checkAudioPermissions, requestAudioPermissions, scanAudioFiles, storageService } from '@/services';
 import type { PermissionStatusResult } from '@/services';
 
-const defaultSettings = { sortOption: 'title' as TrackSortOption, sortDirection: 'asc' as SortDirection, excludedFolders: [] as string[], hideShortClips: true };
+const defaultSettings = { sortOption: 'title' as TrackSortOption, sortDirection: 'asc' as SortDirection, excludedFolders: [] as string[] };
 
 function libraryMatches(track: Track, query: string) {
   return [track.title, track.artist, track.album, track.albumArtist, track.filename, track.folderPath]
@@ -26,7 +26,6 @@ export function useAudioLibraryInternal() {
   const settingsRef = useRef(defaultSettings);
   const settingsWrites = useRef<Promise<void>>(Promise.resolve());
   const scan = useRef<Promise<void> | null>(null);
-  const lastScan = useRef(0);
 
   const performScan = useCallback((request = false, initial = false) => {
     if (scan.current) return scan.current;
@@ -49,10 +48,9 @@ export function useAudioLibraryInternal() {
             setRefreshing(true);
           }
         }
-        const result = await scanAudioFiles({ minDurationSeconds: 0 });
+        const result = await scanAudioFiles();
         setIndexedTracks(result.tracks);
         setScanStats({ count: result.count, durationMs: result.scanDurationMs });
-        lastScan.current = Date.now();
         await artworkService.saveIndex(result.tracks).catch(console.warn);
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : 'Could not scan the music library.');
@@ -72,7 +70,6 @@ export function useAudioLibraryInternal() {
       const validSort = ['title', 'artist', 'duration', 'dateAdded'].includes(saved.sortOption);
       const restored = {
         sortOption: validSort ? saved.sortOption : defaultSettings.sortOption,
-        hideShortClips: saved.hideShortClips !== false,
         sortDirection: saved.sortDirection === 'desc' ? 'desc' as const : 'asc' as const,
         excludedFolders: Array.isArray(saved.excludedFolders) ? saved.excludedFolders.filter((path) => typeof path === 'string') : [],
       };
@@ -85,12 +82,7 @@ export function useAudioLibraryInternal() {
     void performScan(false, true);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      void checkAudioPermissions().then((permission) => {
-        if (!active) return;
-        setPermissionStatus(permission);
-        if (!permission.granted) setIndexedTracks([]);
-        else if (Date.now() - lastScan.current > 15_000) void performScan();
-      });
+      void performScan();
     });
     return () => { active = false; subscription.remove(); };
   }, [performScan]);
@@ -124,9 +116,8 @@ export function useAudioLibraryInternal() {
 
   const tracks = useMemo(() => {
     const excluded = new Set(settings.excludedFolders);
-    return indexedTracks.filter((track) => !excluded.has(track.folderPath || track.folder || "Music") &&
-      (!settings.hideShortClips || !track.duration || track.duration >= 15));
-  }, [indexedTracks, settings.excludedFolders, settings.hideShortClips]);
+    return indexedTracks.filter((track) => !excluded.has(track.folderPath || track.folder || 'Music'));
+  }, [indexedTracks, settings.excludedFolders]);
 
   const folders = useMemo(() => {
     const labels = new Map<string, string>();
@@ -153,7 +144,6 @@ export function useAudioLibraryInternal() {
     tracks, indexedTracks, filteredTracks, folders, loading, refreshing, error, permissionStatus, searchQuery, scanStats,
     ...settings,
     updateTrackMetadata,
-    setHideShortClips: (hideShortClips: boolean) => updateSettings({ hideShortClips }),
     setSearchQuery,
     setSortOption: (sortOption: TrackSortOption) => updateSettings({ sortOption }),
     toggleSortDirection: () => updateSettings({ sortDirection: settingsRef.current.sortDirection === 'asc' ? 'desc' : 'asc' }),

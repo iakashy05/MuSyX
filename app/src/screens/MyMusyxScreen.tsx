@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
-  Animated,
   StyleSheet,
   TouchableOpacity,
   View,
   Text,
   Pressable,
-  BackHandler,
+  Image,
   TextInput,
   Modal,
 } from 'react-native';
@@ -23,14 +22,9 @@ import {
 } from 'lucide-react-native';
 import { useAudioLibrary, usePlayer } from '@/hooks';
 import { LibraryScreen } from './LibraryScreen';
-import { FoldersScreen } from './FoldersScreen';
-import { ArtistsScreen } from './ArtistsScreen';
-import { AlbumsScreen } from './AlbumsScreen';
 import { Track, TrackSortOption } from '@/types';
-import { useScreenTransition } from '@/hooks/useScreenTransition';
 import { theme } from '@/theme';
 
-export type CategoryTab = 'songs' | 'artists' | 'albums' | 'folders';
 export type CollectionRoute = 'favorites' | 'playlists' | 'recent';
 
 interface MyMusyxScreenProps {
@@ -40,15 +34,7 @@ interface MyMusyxScreenProps {
   hasMiniPlayer?: boolean;
   onOpenProfile: () => void;
   onOpenCollection: (route: CollectionRoute) => void;
-  isVisible: boolean;
 }
-
-const CATEGORY_TABS: { id: CategoryTab; label: string }[] = [
-  { id: 'songs', label: 'Songs' },
-  { id: 'artists', label: 'Artists' },
-  { id: 'albums', label: 'Albums' },
-  { id: 'folders', label: 'Folders' },
-];
 
 const SORT_OPTIONS: { id: TrackSortOption; label: string }[] = [
   { id: 'title', label: 'Title' },
@@ -64,10 +50,7 @@ export function MyMusyxScreen({
   hasMiniPlayer = false,
   onOpenProfile,
   onOpenCollection,
-  isVisible,
 }: MyMusyxScreenProps) {
-  const [activeView, setActiveView] = useState<CategoryTab>('songs');
-  const [viewHistory, setViewHistory] = useState<CategoryTab[]>(['songs']);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -82,44 +65,6 @@ export function MyMusyxScreen({
     toggleSortDirection,
   } = useAudioLibrary();
   const { playTrack, isShuffle } = usePlayer();
-
-  // Detail view flags to prevent stealing back button
-  const [isInsideFolder, setIsInsideFolder] = useState(false);
-  const [isInsideArtist, setIsInsideArtist] = useState(false);
-  const [isInsideAlbum, setIsInsideAlbum] = useState(false);
-
-  const handleSelectView = useCallback((newView: CategoryTab) => {
-    setActiveView(newView);
-    setViewHistory((prev) => {
-      if (prev[prev.length - 1] === newView) return prev;
-      return [...prev.filter((view) => view !== newView), newView];
-    });
-  }, []);
-
-  const insideDetail = (activeView === "folders" && isInsideFolder) ||
-    (activeView === "artists" && isInsideArtist) || (activeView === "albums" && isInsideAlbum);
-
-  const categoryTransition = useScreenTransition(activeView + (insideDetail ? ":detail" : ""));
-
-  // Back button handling
-  useEffect(() => {
-    if (!isVisible || insideDetail) {
-      return;
-    }
-
-    if (viewHistory.length > 1) {
-      const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-        setViewHistory((prev) => {
-          if (prev.length <= 1) return prev;
-          const next = prev.slice(0, prev.length - 1);
-          setActiveView(next[next.length - 1]);
-          return next;
-        });
-        return true;
-      });
-      return () => backHandler.remove();
-    }
-  }, [viewHistory, insideDetail, isVisible]);
 
   const handlePlayAll = useCallback(() => {
     if (filteredTracks.length === 0) return;
@@ -137,19 +82,16 @@ export function MyMusyxScreen({
   return (
     <View style={styles.container}>
       <View style={styles.topBar}>
-        <View style={styles.topBarLeft}>
-          <TouchableOpacity activeOpacity={0.72} style={styles.avatarButton}
-            onPress={onOpenProfile}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open settings"
-          >
-            <View style={styles.avatarInner}>
-              <Settings size={18} color={theme.colors.primary} />
-            </View>
-          </TouchableOpacity>
-          <Text style={styles.appTitle}>MuSyX</Text>
-        </View>
+        <TouchableOpacity activeOpacity={0.72} style={styles.avatarButton}
+          onPress={onOpenProfile}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+        >
+          <Settings size={22} color={theme.colors.textPrimary} />
+        </TouchableOpacity>
+        <Image source={require('../../assets/splash.png')} style={styles.wordmark}
+          resizeMode="contain" resizeMethod="resize" accessible accessibilityLabel="MuSyX" />
 
         <TouchableOpacity
           activeOpacity={0.72}
@@ -222,72 +164,48 @@ export function MyMusyxScreen({
         </TouchableOpacity>
       </View>
 
-      {/* 3. CATEGORY TABS (Songs | Artists | Albums | Folders) - Space-Between, Full Width */}
-      <View style={styles.tabsContainer}>
-        {CATEGORY_TABS.map((tab) => {
-          const isActive = activeView === tab.id;
-          return (
-            <TouchableOpacity
-              activeOpacity={0.72}
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => handleSelectView(tab.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-            >
-              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* 4. SUB-BAR (Play & Shuffle on Left, Sort Icon on Right) */}
-      {activeView === 'songs' && (
-        <View style={styles.subBar}>
-          <View style={styles.subBarLeft}>
-            {/* Play All Button (Enlarged) */}
-            <TouchableOpacity
-              activeOpacity={0.72}
-              style={styles.playIconButton}
-              onPress={handlePlayAll}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Play all songs"
-            >
-              <Play size={16} color="#000000" fill="#000000" style={styles.playIcon} />
-            </TouchableOpacity>
-
-            {/* Shuffle Button (Transparent background, changes to blue when active/clicked) */}
-            <TouchableOpacity
-              activeOpacity={0.72}
-              style={styles.shuffleIconButton}
-              onPress={handleShufflePress}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Shuffle all songs"
-            >
-              <Shuffle
-                size={18}
-                color={isShuffle ? theme.colors.primary : theme.colors.textSecondary}
-              />
-            </TouchableOpacity>
-          </View>
-
-          {/* Right: Sort Icon */}
+      <View style={styles.subBar}>
+        <View style={styles.subBarLeft}>
+          {/* Play All Button (Enlarged) */}
           <TouchableOpacity
             activeOpacity={0.72}
-            style={styles.sortIconButton}
-            onPress={() => setIsSortMenuOpen(true)}
+            style={styles.playIconButton}
+            onPress={handlePlayAll}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Sort songs"
+            accessibilityLabel="Play all songs"
           >
-            <ArrowUpDown size={17} color={theme.colors.textPrimary} />
+            <Play size={16} color="#000000" fill="#000000" style={styles.playIcon} />
+          </TouchableOpacity>
+
+          {/* Shuffle Button (Transparent background, changes to blue when active/clicked) */}
+          <TouchableOpacity
+            activeOpacity={0.72}
+            style={styles.shuffleIconButton}
+            onPress={handleShufflePress}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Shuffle all songs"
+          >
+            <Shuffle
+              size={18}
+              color={isShuffle ? theme.colors.primary : theme.colors.textSecondary}
+            />
           </TouchableOpacity>
         </View>
-      )}
+
+        {/* Right: Sort Icon */}
+        <TouchableOpacity
+          activeOpacity={0.72}
+          style={styles.sortIconButton}
+          onPress={() => setIsSortMenuOpen(true)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Sort songs"
+        >
+          <ArrowUpDown size={17} color={theme.colors.textPrimary} />
+        </TouchableOpacity>
+      </View>
 
       {/* 5. MINIMAL SORT CONTEXT MENU MODAL */}
       <Modal
@@ -352,55 +270,12 @@ export function MyMusyxScreen({
         </Pressable>
       </Modal>
 
-      {/* 6. PRIMARY CONTENT VIEWPORT (Keep-Alive) */}
-      <Animated.View style={[styles.viewport, categoryTransition]}>
-        {/* Songs List */}
-        <View style={[styles.subScreen, activeView !== 'songs' && styles.subScreenHidden]}>
-          <LibraryScreen
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            hasMiniPlayer={hasMiniPlayer}
-          />
-        </View>
-
-        {/* Artists List */}
-        <View style={[styles.subScreen, activeView !== 'artists' && styles.subScreenHidden]}>
-          <ArtistsScreen
-            isActive={isVisible && activeView === "artists"}
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            hasMiniPlayer={hasMiniPlayer}
-            onActiveArtistChange={(artist) => setIsInsideArtist(!!artist)}
-          />
-        </View>
-
-        {/* Albums List */}
-        <View style={[styles.subScreen, activeView !== 'albums' && styles.subScreenHidden]}>
-          <AlbumsScreen
-            isActive={isVisible && activeView === "albums"}
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            hasMiniPlayer={hasMiniPlayer}
-            onActiveAlbumChange={(album) => setIsInsideAlbum(!!album)}
-          />
-        </View>
-
-        {/* Folders List */}
-        <View style={[styles.subScreen, activeView !== 'folders' && styles.subScreenHidden]}>
-          <FoldersScreen
-            isActive={isVisible && activeView === "folders"}
-            onSelectTrack={onSelectTrack}
-            currentTrackId={currentTrackId}
-            isPlaying={isPlaying}
-            hasMiniPlayer={hasMiniPlayer}
-            onActiveFolderChange={(folder) => setIsInsideFolder(!!folder)}
-          />
-        </View>
-
-      </Animated.View>
+      <LibraryScreen
+        onSelectTrack={onSelectTrack}
+        currentTrackId={currentTrackId}
+        isPlaying={isPlaying}
+        hasMiniPlayer={hasMiniPlayer}
+      />
     </View>
   );
 }
@@ -419,33 +294,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
   },
-  topBarLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  avatarButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInner: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: theme.colors.surfaceElevated,
-    borderWidth: 1.5,
-    borderColor: theme.colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  appTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
+  avatarButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
+  wordmark: { width: 86, height: 29 },
   searchButton: {
-    padding: 6,
+    width: 36,
+    height: 40,
     borderRadius: theme.borderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
@@ -468,10 +321,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
   },
-  quickCardActive: {
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.surfaceSubtle,
-  },
   cardContent: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -482,25 +331,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     letterSpacing: 0.1,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-  },
-  tabItem: {
-    paddingVertical: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: theme.colors.textMuted,
-  },
-  tabTextActive: {
-    color: '#ffffff',
-    fontWeight: '800',
   },
   subBar: {
     height: 44,
@@ -614,14 +444,5 @@ const styles = StyleSheet.create({
   sortMenuTextSelected: {
     color: theme.colors.primary,
     fontWeight: '700',
-  },
-  viewport: {
-    flex: 1,
-  },
-  subScreen: {
-    flex: 1,
-  },
-  subScreenHidden: {
-    display: 'none',
   },
 });

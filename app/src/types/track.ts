@@ -45,7 +45,6 @@ export interface LibrarySettings {
   sortOption: TrackSortOption;
   sortDirection: SortDirection;
   excludedFolders: string[];
-  hideShortClips?: boolean;
 }
 
 export type TrackMetadata = Pick<Track, "title" | "artist" | "album">;

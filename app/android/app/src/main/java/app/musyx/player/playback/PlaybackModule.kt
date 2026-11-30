@@ -1,8 +1,6 @@
 package app.musyx.player.playback
 
 import android.content.ComponentName
-import android.content.Intent
-import android.media.audiofx.AudioEffect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -116,31 +114,6 @@ class PlaybackModule(private val context: ReactApplicationContext) : ReactContex
       connection = null
       if (old != null) MediaController.releaseFuture(old)
     }
-  }
-
-  @ReactMethod
-  fun openEqualizer(promise: Promise) = getController(promise) { controller ->
-    val args = Bundle().apply { putString("payload", "{\"action\":\"equalizer\"}") }
-    val result = controller.sendCustomCommand(SessionCommand(PLAYBACK_COMMAND, Bundle.EMPTY), args)
-    result.addListener({
-      try {
-        val response = result.get()
-        if (response.resultCode != SessionResult.RESULT_SUCCESS) {
-          promise.reject("EQUALIZER_SESSION", response.extras.getString("error") ?: "Start playback before opening the equalizer.")
-        } else {
-          val preview = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, response.extras.getInt("audioSessionId"))
-            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-            putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-          }
-          val activity = context.currentActivity ?: error("Open MuSyX to use the equalizer.")
-          activity.startActivity(preview)
-          promise.resolve(null)
-        }
-      } catch (failure: Exception) {
-        promise.reject("EQUALIZER_UNAVAILABLE", "This device could not open an equalizer for MuSyX.", failure)
-      }
-    }, main)
   }
 
   @ReactMethod

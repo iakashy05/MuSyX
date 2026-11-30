@@ -143,14 +143,11 @@ export async function requestAudioPermissions(): Promise<PermissionStatusResult>
 /**
  * Scans local storage for audio files.
  * Uses expo-media-library/legacy for full compatibility with Expo Go and custom dev builds.
- * Ignores audio files shorter than minDurationSeconds (default: 15s) to skip notification sounds.
  */
 export async function scanAudioFiles(options?: {
-  minDurationSeconds?: number;
   useMockOnWeb?: boolean;
 }): Promise<ScanResult> {
   const startTime = Date.now();
-  const minDuration = options?.minDurationSeconds ?? 15;
   const useMockOnWeb = options?.useMockOnWeb ?? true;
 
   if (Platform.OS === 'web' && useMockOnWeb) {
@@ -167,7 +164,7 @@ export async function scanAudioFiles(options?: {
   try {
     const indexed = await artworkService.scanLocalAudio();
     if (indexed) {
-      const tracks = indexed.filter((track) => !track.duration || track.duration >= minDuration).map((track) => {
+      const tracks = indexed.map((track) => {
         const fallback = parseTrackName(track.filename);
         return { ...track, title: track.title || fallback.title, artist: track.artist || fallback.artist, extension: fallback.extension };
       });
@@ -187,10 +184,6 @@ export async function scanAudioFiles(options?: {
 
       for (const asset of page.assets) {
         const rawDurationSec = asset.duration || 0;
-
-        if (rawDurationSec > 0 && rawDurationSec < minDuration) {
-          continue; // Skip short notification / ringtone clips
-        }
 
         const parsed = parseTrackName(asset.filename);
 

@@ -78,14 +78,8 @@ export function TrackActionsProvider({ children }: { children: ReactNode }) {
         track={activeTrack}
         options={actionOptions}
         onClose={closeMenu}
-        onOpenAddToPlaylist={(track) => {
-          closeMenu();
-          openAddToPlaylist(track);
-        }}
-        onOpenDetails={(track) => {
-          closeMenu();
-          openDetails(track);
-        }}
+        onOpenAddToPlaylist={openAddToPlaylist}
+        onOpenDetails={openDetails}
       />
 
       {/* Shared Add to Playlist Modal */}

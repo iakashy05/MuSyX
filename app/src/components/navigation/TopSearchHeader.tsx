@@ -30,9 +30,7 @@ export function TopSearchHeader({
         accessibilityLabel="Open settings"
         hitSlop={6}
       >
-        <View style={styles.avatarInner}>
-          <Settings size={18} color={theme.colors.primary} />
-        </View>
+        <Settings size={22} color={theme.colors.textPrimary} />
       </TouchableOpacity>
 
       {/* Pill Search Input (Center) */}
@@ -79,20 +77,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 10,
   },
-  avatarButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInner: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: theme.colors.surfaceElevated,
-    borderWidth: 1.5,
-    borderColor: theme.colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  avatarButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
   inputWrapper: {
     flex: 1,
     height: 40,

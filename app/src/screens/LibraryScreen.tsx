@@ -14,7 +14,6 @@ import {
   TrackListItem,
   PermissionCard,
   EmptyLibraryCard,
-  SortBar,
 } from '@/components/library';
 import { Track } from '@/types';
 import { theme } from '@/theme';
@@ -39,7 +38,6 @@ interface LibraryScreenProps {
 export function LibraryScreen({
   onSelectTrack,
   currentTrackId,
-  isPlaying,
   hasMiniPlayer = false,
 }: LibraryScreenProps) {
   const { playTrack } = usePlayer();
@@ -80,11 +78,11 @@ export function LibraryScreen({
     ({ item }: { item: Track }) => (
       <TrackListItem
         track={item}
-        isPlaying={currentTrackId === item.id && isPlaying}
+        isCurrent={currentTrackId === item.id}
         onPress={handleTrackPress}
       />
     ),
-    [currentTrackId, isPlaying, handleTrackPress]
+    [currentTrackId, handleTrackPress]
   );
 
   const handleShuffleAll = () => {
