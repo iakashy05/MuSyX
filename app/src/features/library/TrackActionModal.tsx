@@ -1,4 +1,4 @@
-import { FolderPlus, Heart, Info, ListPlus, SkipForward, Trash2, ArrowUp, ArrowDown } from 'lucide-react-native';
+import { FolderPlus, Heart, Info, ListPlus, SkipForward, Trash2, ArrowUp, ArrowDown, LocateFixed } from 'lucide-react-native';
 import { ActionSheet, SheetAction } from '@/shared/ui/ActionSheet';
 import { Track } from '@/shared/track';
 import { useFavorites } from '@/features/collections/FavoritesContext';
@@ -6,6 +6,7 @@ import { usePlayer } from '@/features/playback/PlayerContext';
 
 export interface TrackActionOptions {
   nowPlaying?: boolean;
+  onGoToSong?: () => void;
   onRemoveFromPlaylist?: () => void;
   onRemoveFromQueue?: () => void;
   onMoveUp?: () => void;
@@ -30,6 +31,9 @@ export function TrackActionModal({
   if (!visible || !track) return null;
 
   const actions: SheetAction[] = [];
+  if (options?.onGoToSong) {
+    actions.push({ label: 'Go to current song', icon: LocateFixed, onPress: options.onGoToSong });
+  }
   if (!options?.nowPlaying) {
     actions.push(
       { label: 'Play next', icon: SkipForward, onPress: () => { void playNext(track); } },
@@ -39,7 +43,7 @@ export function TrackActionModal({
   actions.push(
     { label: 'Add to playlist', icon: FolderPlus, onPress: () => onOpenAddToPlaylist(track) },
     { label: isFavorite(track.id) ? 'Remove from favourites' : 'Add to favourites',
-      icon: Heart, onPress: () => { void toggleFavorite(track.id); } },
+      icon: Heart, onPress: () => { void toggleFavorite(track.id, true); } },
     { label: 'Song details', icon: Info, onPress: () => onOpenDetails(track) },
   );
   if (options?.onMoveUp) actions.push({ label: 'Move up', icon: ArrowUp, onPress: options.onMoveUp });

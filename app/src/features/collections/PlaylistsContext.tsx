@@ -1,30 +1,49 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
-import { Alert } from 'react-native';
+import { useToast } from '@/shared/toast/ToastProvider';
+import type { ToastError, ToastEvent } from '@/shared/toast/toastModel';
 import { storageService } from '@/shared/storageService';
+import type { PlaylistSelection } from '@/shell/routes';
 import type { Playlist } from '@/shared/track';
 
 export interface PlaylistsContextType {
   playlists: Playlist[];
-  createPlaylist(name: string, description?: string, trackIds?: string[]): Promise<Playlist>;
+  pinnedFolders: ReadonlySet<string>;
+  togglePin(selection: PlaylistSelection): Promise<void>;
+  createPlaylist(name: string, options?: { trackIds?: string[]; source?: 'queue' }): Promise<Playlist>;
   deletePlaylist(playlistId: string): Promise<void>;
   renamePlaylist(playlistId: string, name: string): Promise<void>;
-  removeTrackFromPlaylist(playlistId: string, trackId: string): Promise<void>;
-  moveTrack(playlistId: string, trackId: string, targetId: string): Promise<void>;
-  toggleTrackInPlaylist(playlistId: string, trackId: string): Promise<boolean>;
+  removeTrackFromPlaylist(playlist: Playlist, position: number): Promise<void>;
+  moveTrack(playlist: Playlist, from: number, to: number): Promise<void>;
+  addTracksToPlaylist(playlistId: string, trackIds: string[]): Promise<void>;
+  toggleTrackInPlaylist(playlistId: string, trackId: string): Promise<void>;
   isTrackInPlaylist(playlistId: string, trackId: string): boolean;
+}
+
+function membershipChange(before: Playlist, after: Playlist): ToastEvent {
+  const difference = after.trackIds.length - before.trackIds.length;
+  return {
+    type: 'tracks', operation: difference < 0 ? 'removed' : 'added', destination: 'playlist',
+    count: Math.abs(difference), playlistId: after.id, name: after.name,
+  };
 }
 
 const PlaylistsContext = createContext<PlaylistsContextType | null>(null);
 
 export function PlaylistsProvider({ children }: { children: ReactNode }) {
+  const { run } = useToast();
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const current = useRef<Playlist[]>([]);
+  const [pinnedFolders, setPinnedFolders] = useState<ReadonlySet<string>>(() => new Set());
+  const folderPins = useRef<ReadonlySet<string>>(pinnedFolders);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
 
   const refreshPlaylists = useCallback(() => {
     const task = pending.current.then(async () => {
-      current.current = await storageService.getPlaylists();
-      setPlaylists(current.current);
+      const [savedPlaylists, savedFolders] = await Promise.all([storageService.getPlaylists(), storageService.getPinnedFolders()]);
+      current.current = savedPlaylists;
+      folderPins.current = new Set(savedFolders);
+      setPlaylists(savedPlaylists);
+      setPinnedFolders(folderPins.current);
     });
     pending.current = task.catch(console.warn);
     return task;
@@ -32,69 +51,112 @@ export function PlaylistsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void refreshPlaylists(); }, [refreshPlaylists]);
 
-  const change = useCallback((update: (all: Playlist[]) => Playlist[]) => {
+  const write = useCallback((update: () => Promise<ToastEvent | undefined>, error: ToastError = 'playlist') => {
     const task = pending.current.then(async () => {
-      const data = update(current.current);
-      await storageService.savePlaylists(data);
-      current.current = data;
-      setPlaylists(data);
-    }).catch((failure) => {
-      Alert.alert('Playlists', failure instanceof Error ? failure.message : 'Could not save the playlist.');
-      throw failure;
+      await run(error, update, (event) => event);
     });
     pending.current = task.catch(() => {});
     return task;
-  }, []);
+  }, [run]);
 
-  const updatePlaylist = (id: string, update: (playlist: Playlist) => Playlist) =>
-    change((all) => {
-      if (!all.some((playlist) => playlist.id === id)) throw new Error('This playlist no longer exists.');
-      return all.map((playlist) => playlist.id === id ? { ...update(playlist), updatedAt: Date.now() } : playlist);
-    });
+  const persist = async (data: Playlist[]) => {
+    await storageService.savePlaylists(data);
+    current.current = data;
+    setPlaylists(data);
+  };
+
+  const updatePlaylist = (
+    id: string,
+    update: (playlist: Playlist) => Playlist,
+    feedback?: (before: Playlist, after: Playlist) => ToastEvent | undefined,
+    error?: ToastError,
+  ) => write(async () => {
+    const before = current.current.find((playlist) => playlist.id === id);
+    if (!before) throw new Error('This playlist no longer exists.');
+    const after = update(before);
+    if (before !== after) {
+      await persist(current.current.map((playlist) => playlist.id === id ? { ...after, updatedAt: Date.now() } : playlist));
+    }
+    return feedback?.(before, after);
+  }, error);
 
   const getPlaylist = (id: string) => playlists.find((playlist) => playlist.id === id);
 
   const value: PlaylistsContextType = {
     playlists,
+    pinnedFolders,
+    togglePin(selection) {
+      if (selection.kind === 'playlist') {
+        return updatePlaylist(selection.id, (playlist) => ({ ...playlist, pinned: !playlist.pinned }),
+          (_, after) => ({ type: 'success', action: after.pinned ? 'pinned' : 'unpinned' }), 'pin');
+      }
+      return write(async () => {
+        const next = new Set(folderPins.current);
+        if (next.has(selection.id)) next.delete(selection.id);
+        else next.add(selection.id);
+        await storageService.savePinnedFolders([...next]);
+        folderPins.current = next;
+        setPinnedFolders(next);
+        return { type: 'success', action: next.has(selection.id) ? 'pinned' : 'unpinned' };
+      }, 'pin');
+    },
     isTrackInPlaylist: (id, trackId) => getPlaylist(id)?.trackIds.includes(trackId) ?? false,
-    async createPlaylist(name, description, trackIds = []) {
+    async createPlaylist(name, { trackIds = [], source } = {}) {
       const now = Date.now();
       const playlist: Playlist = {
         id: `playlist-${now}-${Math.random().toString(36).slice(2, 9)}`,
-        name: name.trim(), description: description?.trim(), trackIds: Array.from(new Set(trackIds)), createdAt: now, updatedAt: now,
+        name: name.trim(), trackIds: [...trackIds], createdAt: now, updatedAt: now,
       };
       if (!playlist.name) throw new Error('A playlist name is required.');
-      await change((all) => [playlist, ...all]);
+      await write(async () => {
+        await persist([playlist, ...current.current]);
+        return source === 'queue'
+          ? { type: 'playlist', action: 'savedQueue', name: playlist.name }
+          : trackIds.length
+            ? membershipChange({ ...playlist, trackIds: [] }, playlist)
+            : { type: 'playlist', action: 'created', name: playlist.name };
+      });
       return playlist;
     },
     async deletePlaylist(id) {
-      await change((all) => all.filter((playlist) => playlist.id !== id));
+      await write(async () => {
+        const playlist = current.current.find((item) => item.id === id);
+        if (!playlist) return;
+        await persist(current.current.filter((item) => item.id !== id));
+        return { type: 'playlist', action: 'deleted', name: playlist.name };
+      });
     },
     async renamePlaylist(id, name) {
       const trimmed = name.trim();
-      if (trimmed) await updatePlaylist(id, (playlist) => ({ ...playlist, name: trimmed }));
+      if (trimmed) await updatePlaylist(id, (playlist) => playlist.name === trimmed ? playlist : { ...playlist, name: trimmed },
+        (before, after) => before !== after ? { type: 'playlist', action: 'renamed', name: after.name } : undefined);
     },
-    async removeTrackFromPlaylist(id, trackId) {
-      await updatePlaylist(id, (playlist) => ({ ...playlist, trackIds: playlist.trackIds.filter((track) => track !== trackId) }));
+    async removeTrackFromPlaylist(playlist, position) {
+      await updatePlaylist(playlist.id, (current) => {
+        if (current.trackIds !== playlist.trackIds) throw new Error('The playlist changed. Try again.');
+        return { ...current, trackIds: current.trackIds.filter((_, index) => index !== position) };
+      }, membershipChange);
     },
-    async moveTrack(id, trackId, targetId) {
-      await updatePlaylist(id, (playlist) => {
-        const trackIds = [...playlist.trackIds];
-        const from = trackIds.indexOf(trackId);
-        const to = trackIds.indexOf(targetId);
-        if (from === -1 || to === -1) return playlist;
-        trackIds.splice(from, 1);
-        trackIds.splice(to, 0, trackId);
-        return { ...playlist, trackIds };
+    async moveTrack(playlist, from, to) {
+      await updatePlaylist(playlist.id, (current) => {
+        if (current.trackIds !== playlist.trackIds) throw new Error('The playlist changed. Try again.');
+        const trackIds = [...current.trackIds];
+        trackIds.splice(to, 0, trackIds.splice(from, 1)[0]);
+        return { ...current, trackIds };
       });
+    },
+    async addTracksToPlaylist(id, trackIds) {
+      await updatePlaylist(id, (playlist) => {
+        const existing = new Set(playlist.trackIds);
+        const added = [...new Set(trackIds)].filter((trackId) => !existing.has(trackId));
+        return added.length ? { ...playlist, trackIds: [...playlist.trackIds, ...added] } : playlist;
+      }, membershipChange);
     },
     async toggleTrackInPlaylist(id, trackId) {
-      let added = false;
       await updatePlaylist(id, (playlist) => {
-        added = !playlist.trackIds.includes(trackId);
+        const added = !playlist.trackIds.includes(trackId);
         return { ...playlist, trackIds: added ? [...playlist.trackIds, trackId] : playlist.trackIds.filter((item) => item !== trackId) };
-      });
-      return added;
+      }, membershipChange);
     },
   };
 

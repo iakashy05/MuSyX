@@ -7,7 +7,8 @@ import {
   useRef,
   ReactNode,
 } from 'react';
-import { Alert } from 'react-native';
+import { useToast } from '@/shared/toast/ToastProvider';
+import type { ToastEvent } from '@/shared/toast/toastModel';
 import { storageService } from '@/shared/storageService';
 import { Track } from '@/shared/track';
 
@@ -15,7 +16,8 @@ export interface FavoritesContextType {
   favoriteIds: Set<string>;
   favoritesCount: number;
   isFavorite: (trackId: string) => boolean;
-  toggleFavorite: (trackId: string) => Promise<void>;
+  addFavorites: (trackIds: string[]) => Promise<void>;
+  toggleFavorite: (trackId: string, announce?: boolean) => Promise<void>;
   filterFavorites: (tracks: Track[]) => Track[];
 }
 
@@ -24,6 +26,7 @@ const FavoritesContext = createContext<FavoritesContextType | null>(null);
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
+  const { run } = useToast();
   const current = useRef(new Set<string>());
   const pending = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -48,18 +51,34 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [favoriteIds]
   );
 
-  const toggleFavorite = useCallback(async (trackId: string) => {
-    const task = pending.current.then(async () => {
+  const changeFavorites = useCallback((update: (next: Set<string>) => ToastEvent | undefined) => {
+    const task = pending.current.then(() => run('favourites', async () => {
       const next = new Set(current.current);
-      if (next.has(trackId)) next.delete(trackId);
-      else next.add(trackId);
+      const event = update(next);
       await storageService.saveFavoriteIds(Array.from(next));
       current.current = next;
       setFavoriteIds(next);
+      return event;
+    }, (event) => event));
+    pending.current = task.catch(() => {});
+    return task;
+  }, [run]);
+
+  const toggleFavorite = useCallback(async (trackId: string, announce = false) => {
+    await changeFavorites((next) => {
+      const removed = next.delete(trackId);
+      if (!removed) next.add(trackId);
+      return announce ? { type: 'tracks', operation: removed ? 'removed' : 'added', destination: 'favourites', count: 1 } : undefined;
+    }).catch(() => {});
+  }, [changeFavorites]);
+
+  const addFavorites = useCallback(async (trackIds: string[]) => {
+    await changeFavorites((next) => {
+      const before = next.size;
+      trackIds.forEach((id) => next.add(id));
+      return { type: 'tracks', operation: 'added', destination: 'favourites', count: next.size - before };
     });
-    pending.current = task.catch(() => Alert.alert('Favorites', 'Could not save favorites.'));
-    await pending.current;
-  }, []);
+  }, [changeFavorites]);
 
   const filterFavorites = useCallback(
     (tracks: Track[]) => {
@@ -75,6 +94,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         favoritesCount: favoriteIds.size,
         isFavorite,
         toggleFavorite,
+        addFavorites,
         filterFavorites,
       }}
     >

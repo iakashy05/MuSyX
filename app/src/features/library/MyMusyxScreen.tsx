@@ -1,3 +1,4 @@
+import { ToastModal } from '@/shared/toast/ToastHost';
 import { useState } from 'react';
 import {
   StyleSheet,
@@ -7,13 +8,11 @@ import {
   Pressable,
   Image,
   TextInput,
-  Modal,
 } from 'react-native';
 import {
   Settings,
   Search,
   Heart,
-  ListMusic,
   Clock,
   Play,
   Shuffle,
@@ -22,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import { useAudioLibrary } from './AudioLibraryContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
+import { PlaylistIcon } from '@/features/collections/PlaylistIcon';
 import { LibraryTrackList } from './LibraryTrackList';
 import { TrackSortOption } from '@/shared/track';
 import { theme } from '@/shared/theme';
@@ -30,6 +30,8 @@ import type { CollectionRoute } from '@/shell/routes';
 
 interface MyMusyxScreenProps {
   currentTrackId?: string | null;
+  songLocation: { trackId: string } | null;
+  active: boolean;
   hasMiniPlayer?: boolean;
   onOpenProfile: () => void;
   onOpenCollection: (route: CollectionRoute) => void;
@@ -44,6 +46,8 @@ const SORT_OPTIONS: { id: TrackSortOption; label: string }[] = [
 
 export function MyMusyxScreen({
   currentTrackId,
+  songLocation,
+  active,
   hasMiniPlayer = false,
   onOpenProfile,
   onOpenCollection,
@@ -103,7 +107,7 @@ export function MyMusyxScreen({
         autoCorrect={false}
       />}
 
-      {/* 2. 3 QUICK ACCESS CARDS (Favourites | Playlists | Recent) - Increased height & icons, ListMusic icon */}
+      {/* 2. 3 QUICK ACCESS CARDS (Favourites | Playlists | Recent) */}
       <View style={styles.quickCardsRow}>
         {/* Favourites Card */}
         <TouchableOpacity
@@ -119,7 +123,7 @@ export function MyMusyxScreen({
           </View>
         </TouchableOpacity>
 
-        {/* Playlists Card (Proper ListMusic icon) */}
+        {/* Playlists Card */}
         <TouchableOpacity
           activeOpacity={0.72}
           style={styles.quickCard}
@@ -128,7 +132,7 @@ export function MyMusyxScreen({
           accessibilityLabel="Playlists"
         >
           <View style={styles.cardContent}>
-            <ListMusic size={22} color="#06b6d4" />
+            <PlaylistIcon size={22} color={theme.colors.primary} />
             <Text style={styles.cardTitle}>Playlists</Text>
           </View>
         </TouchableOpacity>
@@ -192,7 +196,7 @@ export function MyMusyxScreen({
       </View>
 
       {/* 5. MINIMAL SORT CONTEXT MENU MODAL */}
-      <Modal
+      <ToastModal
         visible={isSortMenuOpen}
         transparent={true}
         animationType="fade"
@@ -252,10 +256,12 @@ export function MyMusyxScreen({
             })}
           </Pressable>
         </Pressable>
-      </Modal>
+      </ToastModal>
 
       <LibraryTrackList
-              currentTrackId={currentTrackId}
+        currentTrackId={currentTrackId}
+        songLocation={songLocation}
+        active={active}
         hasMiniPlayer={hasMiniPlayer}
       />
     </View>

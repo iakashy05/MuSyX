@@ -4,6 +4,7 @@ import { LibrarySettings, PlaybackSession, Playlist, Track, TrackMetadata } from
 const STORAGE_KEYS = {
   FAVORITES: '@musyx_favorite_track_ids',
   PLAYLISTS: '@musyx_custom_playlists',
+  PINNED_FOLDERS: '@musyx_pinned_device_folders',
   SESSION: '@musyx_playback_session',
   RECENTLY_PLAYED: '@musyx_recently_played_tracks',
   SETTINGS: '@musyx_user_settings',
@@ -95,6 +96,15 @@ export class StorageService {
 
   async savePlaylists(playlists: Playlist[]): Promise<void> {
     return this.setItem<Playlist[]>(STORAGE_KEYS.PLAYLISTS, playlists);
+  }
+
+  async getPinnedFolders(): Promise<string[]> {
+    const saved = await this.getItem<unknown>(STORAGE_KEYS.PINNED_FOLDERS, []);
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+  }
+
+  async savePinnedFolders(ids: string[]): Promise<void> {
+    await this.setItem(STORAGE_KEYS.PINNED_FOLDERS, ids);
   }
 
   async getTrackMetadata() {

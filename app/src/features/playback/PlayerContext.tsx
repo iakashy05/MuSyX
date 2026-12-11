@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore, ReactNode } from 'react';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
 import type { Track } from '@/shared/track';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
+import { useToast } from '@/shared/toast/ToastProvider';
 import { storageService } from '@/shared/storageService';
 import { nativePlaybackService } from './nativePlaybackService';
 import type { PlaybackSnapshot, PlaybackProgress, QueueEntry, PlaybackCommand } from './nativePlaybackService';
@@ -21,10 +22,11 @@ export interface PlayerContextType {
   recent: Track[];
   error?: string;
   sleepRemaining: number;
-  playTrack(track: Track, queue?: Track[], shuffle?: boolean): Promise<void>;
+  playTrack(track: Track, queue?: Track[], shuffle?: boolean, startIndex?: number): Promise<void>;
   playCollection(tracks: Track[], shuffle?: boolean): Promise<void>;
   playNext(track: Track): Promise<void>;
   addToQueue(track: Track): Promise<void>;
+  addTracksToQueue(tracks: Track[]): Promise<void>;
   jumpToEntry(id: string): Promise<void>;
   removeEntry(id: string): Promise<void>;
   moveEntry(id: string, targetId: string): Promise<void>;
@@ -69,33 +71,35 @@ export function usePlaybackProgress(active = true) {
 export function PlayerProvider({ children, onReset }: { children: ReactNode; onReset: () => void }) {
   const [snapshot, setSnapshot] = useState(emptySnapshot);
   const latestSnapshot = useRef(snapshot);
-  latestSnapshot.current = snapshot;
+  const { run: report } = useToast();
   const { indexedById, scanStats } = useAudioLibrary();
   const pending = useRef<Promise<unknown>>(Promise.resolve());
 
   const run = useCallback((request: PlaybackCommand) => {
     const task = pending.current.then(async () => {
-      const state = await nativePlaybackService.command(request);
-      setSnapshot(state);
-      return state;
+      const before = latestSnapshot.current;
+      const after = await nativePlaybackService.command(request);
+      latestSnapshot.current = after;
+      setSnapshot(after);
+      return { before, after };
     });
     pending.current = task.catch(() => {});
     return task;
   }, []);
 
-  const perform = useCallback(async (request: PlaybackCommand) => {
-    try {
-      await run(request);
-    } catch (failure) {
-      const message = failure instanceof Error ? failure.message : 'Playback command failed.';
-      Alert.alert('MuSyX playback', message);
-      throw failure;
-    }
-  }, [run]);
-
   const command = useCallback(async (request: PlaybackCommand) => {
-    try { await perform(request); } catch { /* The player reports command errors. */ }
-  }, [perform]);
+    await report('playback', () => run(request)).catch(() => {});
+  }, [report, run]);
+
+  const append = useCallback(async (tracks: Track[]) => {
+    if (tracks.length === 0) return;
+    const entries = tracks.map(queueEntry);
+    await report('queue', () => run({ action: 'appendMany', entries }), ({ after }) => {
+      const added = new Set(entries.map(({ id }) => id));
+      const count = after.entries.filter(({ id }) => added.has(id)).length;
+      return count ? { type: 'tracks', operation: 'added', destination: 'queue', count } : undefined;
+    });
+  }, [report, run]);
 
   useEffect(() => {
     if (!nativePlaybackService.available) return;
@@ -109,7 +113,10 @@ export function PlayerProvider({ children, onReset }: { children: ReactNode; onR
     const subscription = nativePlaybackService.subscribe(update);
     const initialize = pending.current.then(async () => {
       const next = await migratePlayback(() => mounted);
-      if (mounted && next) setSnapshot(next);
+      if (mounted && next) {
+        latestSnapshot.current = next;
+        setSnapshot(next);
+      }
     });
     pending.current = initialize.catch(console.warn);
     let readingProgress = false;
@@ -151,25 +158,42 @@ export function PlayerProvider({ children, onReset }: { children: ReactNode; onR
   }, [indexedById, scanStats, snapshot.initialized, run]);
 
   const actions = useMemo(() => ({
-    playTrack: (track: Track, queue: Track[] = [track], shuffle = false) => {
+    playTrack: (track: Track, queue: Track[] = [track], shuffle = false, startIndex?: number) => {
       const items = queue.length ? queue : [track];
       const entries = (items.some((item) => item.id === track.id) ? items : [track, ...items]).map(queueEntry);
-      const currentId = entries.find((entry) => entry.track.id === track.id)?.id;
+      const requested = startIndex === undefined ? undefined : entries[startIndex];
+      const currentId = requested?.track.id === track.id ? requested.id : entries.find((entry) => entry.track.id === track.id)?.id;
       return command({ action: 'set', entries, currentId, shuffle });
     },
-    playNext: (track: Track) => command({ action: 'nextUp', entry: queueEntry(track) }),
-    addToQueue: (track: Track) => command({ action: 'append', entry: queueEntry(track) }),
+    playNext: async (track: Track) => {
+      const entry = queueEntry(track);
+      await report('queue', () => run({ action: 'nextUp', entry }), ({ after }) =>
+        after.entries.some(({ id }) => id === entry.id) ? { type: 'success', action: 'playNext' } : undefined).catch(() => {});
+    },
+    addToQueue: (track: Track) => append([track]).catch(() => {}),
+    addTracksToQueue: append,
     jumpToEntry: (id: string) => command({ action: 'jump', id }),
-    removeEntry: (id: string) => command({ action: 'remove', id }),
+    removeEntry: async (id: string) => {
+      await report('queue', () => run({ action: 'remove', id }), ({ before, after }) =>
+        before.entries.some((entry) => entry.id === id) && !after.entries.some((entry) => entry.id === id)
+          ? { type: 'tracks', operation: 'removed', destination: 'queue', count: 1 } : undefined).catch(() => {});
+    },
     moveEntry: (id: string, targetId: string) => command({ action: 'move', id, targetId }),
-    clearUpcoming: () => command({ action: 'clearUpcoming' }),
-    clearHistory: () => perform({ action: 'clearHistory' }),
-    reset: async () => {
-      await perform({ action: 'reset' });
+    clearUpcoming: async () => {
+      await report('queue', () => run({ action: 'clearUpcoming' }), ({ before, after }) =>
+        before.entries.length > after.entries.length ? { type: 'success', action: 'queueCleared' } : undefined).catch(() => {});
+    },
+    clearHistory: async () => {
+      await report('history', () => run({ action: 'clearHistory' }), { type: 'success', action: 'historyCleared' });
+    },
+    reset: () => report('reset', async () => {
+      await run({ action: 'reset' });
       await storageService.clearPlaybackSession();
       onReset();
+    }, { type: 'success', action: 'playbackReset' }),
+    setSleepTimer: async (minutes: number) => {
+      await report('timer', () => run({ action: 'sleep', minutes }), { type: 'timer', minutes }).catch(() => {});
     },
-    setSleepTimer: (minutes: number) => command({ action: 'sleep', minutes }),
     togglePlayPause: () => command({ action: 'toggle' }),
     pause: () => command({ action: 'pause' }),
     resume: () => command({ action: 'resume' }),
@@ -177,12 +201,12 @@ export function PlayerProvider({ children, onReset }: { children: ReactNode; onR
     skipNext: () => command({ action: 'next' }),
     skipPrevious: () => command({ action: 'previous' }),
     cyclePlaybackMode: () => command({ action: 'cycleMode' }),
-  }), [command, onReset, perform]);
+  }), [append, command, onReset, report, run]);
 
   const playCollection = useCallback(async (tracks: Track[], shuffle = false) => {
     if (tracks.length === 0) return;
     const start = shuffle ? Math.floor(Math.random() * tracks.length) : 0;
-    await actions.playTrack(tracks[start], tracks, shuffle);
+    await actions.playTrack(tracks[start], tracks, shuffle, start);
   }, [actions]);
 
   const value = useMemo<PlayerContextType>(() => ({

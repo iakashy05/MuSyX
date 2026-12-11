@@ -1,5 +1,6 @@
+import { ToastModal } from '@/shared/toast/ToastHost';
 import { useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowUpDown, Check, FolderPlus, Plus } from 'lucide-react-native';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { usePlaylists } from './PlaylistsContext';
@@ -7,6 +8,7 @@ import { trackMatches } from '@/features/library/librarySelectors';
 import { EmptyState, IconButton } from '@/shared/ui';
 import { CollectionHeader } from '@/shared/ui/CollectionHeader';
 import { CreatePlaylistModal } from './CreatePlaylistModal';
+import { sortPlaylistRows } from './playlistSort';
 import { PlaylistCard } from './PlaylistCard';
 import type { PlaylistSelection } from '@/shell/routes';
 import { theme } from '@/shared/theme';
@@ -29,15 +31,16 @@ function MenuOption({ label, selected, onPress }: { label: string; selected: boo
   );
 }
 
-export function PlaylistBrowse({ searchQuery, setSearchQuery, onBack, onSelect, hasMiniPlayer }: {
+export function PlaylistBrowse({ searchQuery, setSearchQuery, onBack, onSelect, onOpenOptions, hasMiniPlayer }: {
   searchQuery: string;
   setSearchQuery: (value: string) => void;
   onBack: () => void;
   onSelect: (selection: PlaylistSelection) => void;
+  onOpenOptions: (selection: PlaylistSelection) => void;
   hasMiniPlayer: boolean;
 }) {
   const { tracks, folders: folderGroups } = useAudioLibrary();
-  const { playlists, createPlaylist } = usePlaylists();
+  const { playlists, pinnedFolders, createPlaylist } = usePlaylists();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [source, setSource] = useState<PlaylistSource>('all');
@@ -48,16 +51,15 @@ export function PlaylistBrowse({ searchQuery, setSearchQuery, onBack, onSelect, 
     trackMatches(track, query)
   ).map((track) => track.id)), [tracks, query]);
 
-  const rows = useMemo(() => [
+  const rows = useMemo(() => sortPlaylistRows([
     ...folderGroups.filter(({ label, tracks: songs }) => !query || label.toLowerCase().includes(query)
       || songs.some((track) => trackMatches(track, query)))
-      .map(({ id, label }) => ({ kind: 'folder' as const, id, name: label })),
+      .map(({ id, label }) => ({ kind: 'folder' as const, id, name: label, pinned: pinnedFolders.has(id) })),
     ...playlists.filter(({ name, trackIds }) => !query || name.toLowerCase().includes(query)
       || trackIds.some((id) => matchingTrackIds.has(id)))
-      .map(({ id, name }) => ({ kind: 'playlist' as const, id, name })),
-  ].filter(({ kind }) => source === 'all' || kind === source)
-    .sort((a, b) => sortDirection === 'asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)),
-  [folderGroups, matchingTrackIds, playlists, query, sortDirection, source]);
+      .map(({ id, name, pinned }) => ({ kind: 'playlist' as const, id, name, pinned: !!pinned })),
+  ].filter(({ kind }) => source === 'all' || kind === source), sortDirection),
+  [folderGroups, matchingTrackIds, pinnedFolders, playlists, query, sortDirection, source]);
   const closeSortMenu = () => setSortMenuTop(null);
   return (
     <View style={styles.container}>
@@ -90,8 +92,9 @@ export function PlaylistBrowse({ searchQuery, setSearchQuery, onBack, onSelect, 
         </View>
 
         <View style={styles.list}>
-          {rows.map(({ kind, id, name }) => (
-            <PlaylistCard key={kind + ':' + id} kind={kind} name={name}
+          {rows.map(({ kind, id, name, pinned }) => (
+            <PlaylistCard key={kind + ':' + id} kind={kind} name={name} pinned={pinned}
+              onOpenOptions={() => onOpenOptions({ kind, id })}
               onPress={() => onSelect({ kind, id })} />
           ))}
           {rows.length === 0 && (
@@ -101,7 +104,7 @@ export function PlaylistBrowse({ searchQuery, setSearchQuery, onBack, onSelect, 
         </View>
       </ScrollView>
 
-      <Modal visible={sortMenuTop !== null} transparent animationType="fade" onRequestClose={closeSortMenu}>
+      <ToastModal visible={sortMenuTop !== null} transparent animationType="fade" onRequestClose={closeSortMenu}>
         <View style={styles.menuOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={closeSortMenu}
             accessibilityRole="button" accessibilityLabel="Dismiss playlist options" />
@@ -119,7 +122,7 @@ export function PlaylistBrowse({ searchQuery, setSearchQuery, onBack, onSelect, 
             ))}
           </View>
         </View>
-      </Modal>
+      </ToastModal>
       {/* Create Playlist Modal */}
       <CreatePlaylistModal
         visible={isCreateModalOpen}

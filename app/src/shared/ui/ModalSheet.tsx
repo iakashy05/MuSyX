@@ -1,9 +1,9 @@
+import { ToastModal } from '@/shared/toast/ToastHost';
 import React from 'react';
 import {
   StyleSheet,
   View,
   Text,
-  Modal,
   Pressable,
   DimensionValue,
 } from 'react-native';
@@ -33,7 +33,7 @@ export function ModalSheet({
   children,
 }: ModalSheetProps) {
   return (
-    <Modal
+    <ToastModal
       visible={visible}
       transparent={true}
       animationType="fade"
@@ -70,7 +70,7 @@ export function ModalSheet({
           {children}
         </View>
       </View>
-    </Modal>
+    </ToastModal>
   );
 }
 

@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
-import { Music, Play, MoreVertical } from 'lucide-react-native';
+import { Music, Play, MoreVertical, Check, Circle } from 'lucide-react-native';
 import { useTrackArtwork } from './useTrackArtwork';
 import { Track } from '@/shared/track';
 import { theme } from '@/shared/theme';
@@ -10,6 +10,8 @@ interface TrackListItemProps {
   isCurrent?: boolean;
   onPress?: (track: Track) => void;
   onMorePress?: (track: Track) => void;
+  onLongPress?: () => void;
+  selected?: boolean;
 }
 
 export const TrackListItem = memo(function TrackListItem({
@@ -17,6 +19,8 @@ export const TrackListItem = memo(function TrackListItem({
   isCurrent = false,
   onPress,
   onMorePress,
+  onLongPress,
+  selected,
 }: TrackListItemProps) {
   const { artwork: artworkUri, onArtworkError } = useTrackArtwork(track);
   const showArtwork = !!artworkUri;
@@ -25,11 +29,15 @@ export const TrackListItem = memo(function TrackListItem({
     <Pressable
       style={({ pressed }) => [
         styles.container,
-        pressed && styles.pressed,
+        (pressed || selected) && styles.pressed,
       ]}
       onPress={() => onPress?.(track)}
-      accessibilityRole="button"
-      accessibilityLabel={`Play ${track.title} by ${track.artist}`}
+      onLongPress={onLongPress}
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      accessibilityActions={selected === undefined && onLongPress ? [{ name: 'longpress', label: 'Select song' }] : undefined}
+      onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onLongPress?.(); }}
+      accessibilityLabel={(selected === undefined ? "Play " : "") + track.title + " by " + track.artist}
     >
       {/* Artwork Thumbnail */}
       <View style={[styles.artworkContainer, isCurrent && !showArtwork && styles.artworkPlaying]}>
@@ -65,7 +73,11 @@ export const TrackListItem = memo(function TrackListItem({
       </View>
 
       {/* Trailing: ONLY 3 dots menu button */}
-      <Pressable
+      {selected !== undefined ? (
+        <View style={styles.moreButton} accessible={false}>
+          {selected ? <Check size={20} color={theme.colors.primary} /> : <Circle size={20} color={theme.colors.textMuted} />}
+        </View>
+      ) : <Pressable
         style={({ pressed }) => [styles.moreButton, pressed && styles.moreButtonPressed]}
         onPress={(e) => {
           e.stopPropagation?.();
@@ -76,7 +88,7 @@ export const TrackListItem = memo(function TrackListItem({
         accessibilityLabel={`More options for ${track.title}`}
       >
         <MoreVertical size={20} color={theme.colors.textMuted} />
-      </Pressable>
+      </Pressable>}
     </Pressable>
   );
 });

@@ -5,12 +5,14 @@ import { TrackDetailsModal } from '@/features/library/TrackDetailsModal';
 import type { Track } from '@/shared/track';
 
 export interface TrackActionsContextType {
+  openAddToPlaylist: (tracks: Track[]) => void;
   openMenu: (track: Track, options?: TrackActionOptions) => void;
 }
 
 type TrackOverlay =
   | { kind: 'menu'; track: Track; options?: TrackActionOptions }
-  | { kind: 'addToPlaylist' | 'details'; track: Track };
+  | { kind: 'addToPlaylist'; tracks: Track[] }
+  | { kind: 'details'; track: Track };
 
 const TrackActionsContext = createContext<TrackActionsContextType | null>(null);
 
@@ -18,6 +20,7 @@ export function TrackActionsProvider({ children }: { children: ReactNode }) {
   const [overlay, setOverlay] = useState<TrackOverlay | null>(null);
   const close = useCallback(() => setOverlay(null), []);
   const value = useMemo<TrackActionsContextType>(() => ({
+    openAddToPlaylist: (tracks) => { if (tracks.length) setOverlay({ kind: 'addToPlaylist', tracks }); },
     openMenu: (track, options) => setOverlay({ kind: 'menu', track, options }),
   }), []);
 
@@ -26,9 +29,9 @@ export function TrackActionsProvider({ children }: { children: ReactNode }) {
       {children}
       {overlay?.kind === 'menu' && <TrackActionModal visible track={overlay.track}
         options={overlay.options} onClose={close}
-        onOpenAddToPlaylist={(track) => setOverlay({ kind: 'addToPlaylist', track })}
+        onOpenAddToPlaylist={(track) => value.openAddToPlaylist([track])}
         onOpenDetails={(track) => setOverlay({ kind: 'details', track })} />}
-      {overlay?.kind === 'addToPlaylist' && <AddToPlaylistModal visible track={overlay.track} onClose={close} />}
+      {overlay?.kind === 'addToPlaylist' && <AddToPlaylistModal visible tracks={overlay.tracks} onClose={close} />}
       {overlay?.kind === 'details' && <TrackDetailsModal visible track={overlay.track} onClose={close} />}
     </TrackActionsContext.Provider>
   );

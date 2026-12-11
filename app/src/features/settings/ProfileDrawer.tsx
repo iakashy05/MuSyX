@@ -1,8 +1,10 @@
+import { ToastModal } from '@/shared/toast/ToastHost';
 import React, { useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronDown, ChevronRight, FolderOpen, X } from 'lucide-react-native';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
+import { useToast } from '@/shared/toast/ToastProvider';
 import { artworkService } from '@/features/library/artworkService';
 import { theme } from '@/shared/theme';
 
@@ -34,6 +36,7 @@ function SettingRow({ title, detail, icon, onPress }: {
 }
 
 export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
+  const { run } = useToast();
   const { folders, excludedFolders, toggleExcludedFolder } = useAudioLibrary();
   const { clearHistory, reset, sleepRemaining, setSleepTimer } = usePlayer();
   const [expanded, setExpanded] = useState<SettingsSection | null>(null);
@@ -48,7 +51,7 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
   };
 
   return (
-    <Modal visible={isOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
+    <ToastModal visible={isOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close settings" onPress={close} />
         <View style={styles.drawer} accessibilityViewIsModal>
@@ -99,15 +102,14 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
               : <ChevronRight size={18} color={theme.colors.textSecondary} />}
               onPress={() => toggle('storage')} />
             {expanded === 'storage' && <View style={styles.indented}>
-              <SettingRow title="Clear artwork cache" onPress={() => { void artworkService.clear()
-                .catch(() => Alert.alert('Storage', 'Could not clear cached artwork.')); }} />
+              <SettingRow title="Clear artwork cache" onPress={() => { void run('artwork', () => artworkService.clear(), { type: 'success', action: 'artworkCleared' }).catch(() => {}); }} />
               <SettingRow title="Clear listening history" onPress={() => confirm('Clear listening history?', 'Clear', clearHistory)} />
               <SettingRow title="Reset playback" onPress={() => confirm('Stop playback and clear the queue?', 'Reset', reset)} />
             </View>}
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </ToastModal>
   );
 }
 

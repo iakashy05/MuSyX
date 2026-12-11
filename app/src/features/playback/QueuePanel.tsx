@@ -1,13 +1,16 @@
-import React, { memo, useLayoutEffect, useMemo } from 'react';
+import React, { memo, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Animated, FlatList, Image, Pressable, StyleSheet, Text, TouchableOpacity, View, useAnimatedValue,
 } from 'react-native';
 import { playbackModes } from './playbackModes';
 import { ROW_HEIGHT, slide, useQueueDrag } from './useQueueDrag';
-import { ChevronDown, EllipsisVertical, Music, Play, Trash2 } from 'lucide-react-native';
+import { ChevronDown, EllipsisVertical, ListPlus, Music, Play, Trash2 } from 'lucide-react-native';
 import { useTrackArtwork } from '@/features/library/useTrackArtwork';
 import { usePlayer } from './PlayerContext';
 import { useTrackActions } from '@/shell/TrackActionsContext';
+import { CreatePlaylistModal } from '@/features/collections/CreatePlaylistModal';
+import { usePlaylists } from '@/features/collections/PlaylistsContext';
+import { visibleQueue } from './queueView';
 import type { QueueEntry } from './nativePlaybackService';
 import { theme } from '@/shared/theme';
 
@@ -53,8 +56,10 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
   const { entries: sessionEntries, currentEntryId, jumpToEntry, removeEntry, moveEntry,
     clearUpcoming, playbackMode, cyclePlaybackMode } = usePlayer();
   const trackActions = useTrackActions();
+  const { createPlaylist } = usePlaylists();
+  const [toSave, setToSave] = useState<string[] | null>(null);
   const currentIndex = sessionEntries.findIndex((entry) => entry.id === currentEntryId);
-  const entries = useMemo(() => currentIndex > 0 ? sessionEntries.slice(currentIndex) : sessionEntries,
+  const entries = useMemo(() => visibleQueue(sessionEntries, currentIndex),
     [currentIndex, sessionEntries]);
   const current = currentIndex < 0 ? -1 : 0;
   const { Icon: ModeIcon, label: modeLabel } = playbackModes[playbackMode];
@@ -87,6 +92,13 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
             <ModeIcon size={22} color={theme.colors.primary} />
             <Text style={styles.modeLabel}>{modeLabel}</Text>
           </TouchableOpacity>
+          {entries.length > 0 && (
+            <TouchableOpacity activeOpacity={0.72} disabled={!!preview}
+              onPress={() => setToSave(entries.map(({ track }) => track.id))}
+              style={styles.icon} accessibilityRole="button" accessibilityLabel="Save queue as playlist">
+              <ListPlus size={20} color={theme.colors.textSecondary} />
+            </TouchableOpacity>
+          )}
           {current < entries.length - 1 && (
             <TouchableOpacity activeOpacity={0.72} disabled={!!preview} onPress={clearUpcoming}
               style={styles.icon} accessibilityRole="button" accessibilityLabel="Clear upcoming">
@@ -160,6 +172,9 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
           )}
         </View>
       </Animated.View>
+      {toSave && <CreatePlaylistModal visible title="Save queue as playlist"
+        description={toSave.length + (toSave.length === 1 ? ' song' : ' songs')}
+        onClose={() => setToSave(null)} onCreate={(name) => createPlaylist(name, { trackIds: toSave, source: 'queue' })} />}
     </View>
   );
 }

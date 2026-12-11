@@ -6,6 +6,8 @@ interface CreatePlaylistModalProps {
   onClose: () => void;
   onCreate: (name: string) => void | Promise<unknown>;
   initialName?: string;
+  title?: string;
+  description?: string;
 }
 
 export function CreatePlaylistModal({
@@ -13,20 +15,28 @@ export function CreatePlaylistModal({
   onClose,
   onCreate,
   initialName,
+  title,
+  description = "Give your collection a memorable name",
 }: CreatePlaylistModalProps) {
   const [playlistName, setPlaylistName] = useState('');
+  const [nameError, setNameError] = useState(false);
 
   const submitting = useRef(false);
 
   useEffect(() => {
     if (visible) {
       setPlaylistName(initialName || '');
+      setNameError(false);
     }
   }, [visible, initialName]);
 
   const handleConfirm = async () => {
     const trimmed = playlistName.trim();
-    if (!trimmed || submitting.current) return;
+    if (submitting.current) return;
+    if (!trimmed) {
+      setNameError(true);
+      return;
+    }
     submitting.current = true;
     try {
       await onCreate(trimmed);
@@ -42,8 +52,8 @@ export function CreatePlaylistModal({
     <Dialog
       visible={visible}
       onClose={onClose}
-      title={initialName ? "Rename Playlist" : "New Playlist"}
-      description="Give your collection a memorable name"
+      title={title ?? (initialName ? "Rename Playlist" : "New Playlist")}
+      description={description}
       cancelText="Cancel"
       confirmText={initialName ? "Save" : "Create"}
       confirmVariant="primary"
@@ -52,7 +62,8 @@ export function CreatePlaylistModal({
       <Input
         placeholder="e.g. Late Night Drives"
         value={playlistName}
-        onChangeText={setPlaylistName}
+        error={nameError ? 'Enter a playlist name' : undefined}
+        onChangeText={(name) => { setPlaylistName(name); setNameError(false); }}
         autoFocus={true}
         maxLength={40}
         onSubmitEditing={handleConfirm}

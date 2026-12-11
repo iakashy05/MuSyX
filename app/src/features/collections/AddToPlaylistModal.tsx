@@ -5,65 +5,65 @@ import {
   View,
   Pressable,
   ScrollView,
-  Platform,
-  ToastAndroid,
 } from 'react-native';
 import {
-  ListMusic,
   Plus,
   Check,
   FolderPlus,
 } from 'lucide-react-native';
 import { ModalSheet, Button, Input, EmptyState } from '@/shared/ui';
 import { Track } from '@/shared/track';
+import { PlaylistIcon } from './PlaylistIcon';
 import { usePlaylists } from './PlaylistsContext';
 import { theme } from '@/shared/theme';
 
 interface AddToPlaylistModalProps {
   visible: boolean;
-  track: Track | null;
+  tracks: Track[];
   onClose: () => void;
 }
 
 export function AddToPlaylistModal({
   visible,
-  track,
+  tracks,
   onClose,
 }: AddToPlaylistModalProps) {
-  const { playlists, createPlaylist, toggleTrackInPlaylist, isTrackInPlaylist } = usePlaylists();
+  const { playlists, createPlaylist, toggleTrackInPlaylist, addTracksToPlaylist } = usePlaylists();
   const [isCreating, setIsCreating] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [nameError, setNameError] = useState(false);
 
   const creating = useRef(false);
 
+  const updating = useRef(false);
+  const track = tracks[0];
+  const multiple = tracks.length > 1;
   if (!track) return null;
+  const trackIds = tracks.map((item) => item.id);
 
-  const handleToggle = async (playlistId: string, playlistName: string) => {
-    let isNowIn: boolean;
+  const handleToggle = async (playlistId: string) => {
+    if (updating.current || creating.current) return;
+    updating.current = true;
     try {
-      isNowIn = await toggleTrackInPlaylist(playlistId, track.id);
+      if (multiple) await addTracksToPlaylist(playlistId, trackIds);
+      else await toggleTrackInPlaylist(playlistId, track.id);
     } catch {
       return; // The playlist provider reports the failure.
-    }
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(
-        isNowIn
-          ? `Added to "${playlistName}"`
-          : `Removed from "${playlistName}"`,
-        ToastAndroid.SHORT
-      );
+    } finally {
+      updating.current = false;
     }
   };
 
   const handleCreateAndAdd = async () => {
     const trimmed = newPlaylistName.trim();
-    if (!trimmed || creating.current) return;
+    if (creating.current || updating.current) return;
+    if (!trimmed) {
+      setNameError(true);
+      return;
+    }
     creating.current = true;
     try {
-      await createPlaylist(trimmed, undefined, [track.id]);
-      if (Platform.OS === 'android') {
-        ToastAndroid.show(`Added to "${trimmed}"`, ToastAndroid.SHORT);
-      }
+      await createPlaylist(trimmed, { trackIds });
       setNewPlaylistName('');
       setIsCreating(false);
     } catch {
@@ -78,7 +78,7 @@ export function AddToPlaylistModal({
       visible={visible}
       onClose={onClose}
       title="Add to Playlist"
-      subtitle={`${track.title} • ${track.artist}`}
+      subtitle={multiple ? tracks.length + ' songs' : track.title + ' · ' + track.artist}
     >
       {/* Quick Create Section */}
       <View style={styles.createSection}>
@@ -87,7 +87,8 @@ export function AddToPlaylistModal({
             <Input
               placeholder="Playlist name..."
               value={newPlaylistName}
-              onChangeText={setNewPlaylistName}
+              error={nameError ? 'Enter a playlist name' : undefined}
+              onChangeText={(name) => { setNewPlaylistName(name); setNameError(false); }}
               autoFocus={true}
               maxLength={40}
               onSubmitEditing={handleCreateAndAdd}
@@ -99,6 +100,7 @@ export function AddToPlaylistModal({
                 size="sm"
                 onPress={() => {
                   setNewPlaylistName('');
+                  setNameError(false);
                   setIsCreating(false);
                 }}
               >
@@ -134,12 +136,13 @@ export function AddToPlaylistModal({
           <EmptyState
             icon={<FolderPlus size={32} color={theme.colors.textMuted} />}
             title="No custom playlists"
-            description="Create your first playlist above to save this track."
+            description="Create a playlist to add your selection."
             style={styles.emptyState}
           />
         ) : (
           playlists.map((pl) => {
-            const inPl = isTrackInPlaylist(pl.id, track.id);
+            const existing = new Set(pl.trackIds);
+            const inPl = trackIds.every((id) => existing.has(id));
             return (
               <Pressable
                 key={pl.id}
@@ -147,10 +150,13 @@ export function AddToPlaylistModal({
                   styles.playlistRow,
                   pressed && styles.playlistRowPressed,
                 ]}
-                onPress={() => handleToggle(pl.id, pl.name)}
+                disabled={multiple && inPl}
+                accessibilityRole="button"
+                accessibilityState={{ selected: inPl, disabled: multiple && inPl }}
+                onPress={() => handleToggle(pl.id)}
               >
                 <View style={styles.playlistIconBox}>
-                  <ListMusic size={18} color={theme.colors.primary} />
+                  <PlaylistIcon size={18} color={theme.colors.primary} />
                 </View>
 
                 <View style={styles.playlistMeta}>

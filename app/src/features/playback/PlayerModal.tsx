@@ -1,10 +1,10 @@
+import { ToastModal } from '@/shared/toast/ToastHost';
 import { useCallback, useState } from 'react';
 import {
   Animated,
   StyleSheet,
   View,
   Text,
-  Modal,
   TouchableOpacity,
   Platform,
   StatusBar as RNStatusBar,
@@ -33,7 +33,7 @@ import { useNowPlaying } from './NowPlayingVisibility';
 import { usePlayerDismissal } from './usePlayerDismissal';
 import { theme } from '@/shared/theme';
 
-export function PlayerModal() {
+export function PlayerModal({ onGoToSong }: { onGoToSong: (id: string) => void }) {
   const {
     currentTrack,
     isPlaying,
@@ -68,7 +68,7 @@ export function PlayerModal() {
 
   const isFav = isFavorite(currentTrack.id);
   return (
-    <Modal
+    <ToastModal
       visible={open || presented}
       animationType="none"
       transparent={true}
@@ -103,7 +103,7 @@ export function PlayerModal() {
                 style={styles.dismissButton}
                 accessibilityRole="button"
                 accessibilityLabel="More song options"
-                onPress={() => trackActions?.openMenu(currentTrack, { nowPlaying: true })}
+                onPress={() => trackActions?.openMenu(currentTrack, { nowPlaying: true, onGoToSong: () => onGoToSong(currentTrack.id) })}
               >
                 <EllipsisVertical size={24} color={theme.colors.textPrimary} />
               </TouchableOpacity>
@@ -238,7 +238,7 @@ export function PlayerModal() {
         </Animated.View>
         {open && queueVisible && <QueuePanel onClose={() => setQueueVisible(false)} />}
       </View>
-    </Modal>
+    </ToastModal>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect } from 'react';
+import { useCallback, useRef, useEffect, useState, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,6 +10,9 @@ import {
 } from 'react-native';
 import { useAudioLibrary } from './AudioLibraryContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
+import { trackRows, type TrackRow } from './trackRows';
+import { useTrackSelection } from './useTrackSelection';
+import { TrackSelectionBar } from './TrackSelectionBar';
 import { TrackListItem } from './TrackListItem';
 import { PermissionCard } from './PermissionCard';
 import { EmptyLibraryCard } from './EmptyLibraryCard';
@@ -25,15 +28,19 @@ const getItemLayout = (_: any, index: number) => ({
   index,
 });
 
-const keyExtractor = (item: Track) => item.id;
+const keyExtractor = (item: TrackRow) => item.key;
 
 interface LibraryTrackListProps {
   currentTrackId?: string | null;
+  songLocation: { trackId: string } | null;
+  active: boolean;
   hasMiniPlayer?: boolean;
 }
 
 export function LibraryTrackList({
   currentTrackId,
+  songLocation,
+  active,
   hasMiniPlayer = false,
 }: LibraryTrackListProps) {
   const { playTrack } = usePlayer();
@@ -55,6 +62,29 @@ export function LibraryTrackList({
   const isPermissionGranted = permissionStatus?.granted === true;
   const canAskAgain = permissionStatus?.canAskAgain !== false;
 
+  const rows = useMemo(() => trackRows(filteredTracks), [filteredTracks]);
+  const selection = useTrackSelection(rows, active && isPermissionGranted);
+  const { clear, isSelecting, selected, toggle } = selection;
+  useEffect(() => { if (songLocation) clear(); }, [clear, songLocation]);
+
+  const list = useRef<FlatList<TrackRow>>(null);
+  const handledLocation = useRef<typeof songLocation>(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useEffect(() => {
+    if (!active || !songLocation || handledLocation.current === songLocation || !isPermissionGranted || !viewportHeight) return;
+    const index = filteredTracks.findIndex((track) => track.id === songLocation.trackId);
+    if (index === -1) return;
+    const frame = requestAnimationFrame(() => {
+      if (!list.current) return;
+      const offset = headerHeight + index * ITEM_HEIGHT - (viewportHeight - ITEM_HEIGHT) / 2;
+      list.current.scrollToOffset({ offset: Math.max(0, offset), animated: false });
+      handledLocation.current = songLocation;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, filteredTracks, headerHeight, isPermissionGranted, songLocation, viewportHeight]);
+
   const filteredTracksRef = useRef(filteredTracks);
   useEffect(() => {
     filteredTracksRef.current = filteredTracks;
@@ -68,21 +98,25 @@ export function LibraryTrackList({
   );
 
   const renderItem = useCallback(
-    ({ item }: { item: Track }) => (
+    ({ item }: { item: TrackRow }) => (
       <TrackListItem
-        track={item}
-        isCurrent={currentTrackId === item.id}
-        onPress={handleTrackPress}
+        track={item.track}
+        isCurrent={currentTrackId === item.track.id}
+        selected={isSelecting ? selected.has(item.key) : undefined}
+        onLongPress={() => toggle(item.key)}
+        onPress={isSelecting ? () => toggle(item.key) : handleTrackPress}
         onMorePress={openMenu}
       />
     ),
-    [currentTrackId, handleTrackPress, openMenu]
+    [currentTrackId, handleTrackPress, isSelecting, openMenu, selected, toggle]
   );
+
+  useEffect(() => { if (!error) setHeaderHeight(0); }, [error]);
 
   const renderHeader = () => {
     if (!error) return null;
     return (
-      <View style={styles.header}>
+      <View style={styles.header} onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
         <View style={styles.errorBanner}>
           <Text style={styles.errorText}>{error}</Text>
           <Pressable onPress={rescan} style={styles.errorRetry}>
@@ -132,8 +166,11 @@ export function LibraryTrackList({
 
   return (
     <View style={styles.container}>
+      {isSelecting && <TrackSelectionBar selection={selection} />}
       <FlatList
-        data={isPermissionGranted ? filteredTracks : []}
+        ref={list}
+        onLayout={({ nativeEvent }) => setViewportHeight(nativeEvent.layout.height)}
+        data={isPermissionGranted ? rows : []}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
         getItemLayout={getItemLayout}

@@ -1,9 +1,9 @@
+import { ToastModal } from '@/shared/toast/ToastHost';
 import React from 'react';
 import {
   StyleSheet,
   View,
   Text,
-  Modal,
   Pressable,
 } from 'react-native';
 import { Button, ButtonVariant } from './Button';
@@ -33,7 +33,7 @@ export function Dialog({
   onConfirm,
 }: DialogProps) {
   return (
-    <Modal
+    <ToastModal
       visible={visible}
       transparent={true}
       animationType="fade"
@@ -63,7 +63,7 @@ export function Dialog({
           </View>
         </View>
       </View>
-    </Modal>
+    </ToastModal>
   );
 }
 

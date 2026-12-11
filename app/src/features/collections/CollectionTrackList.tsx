@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, EllipsisVertical, Music, Play, Shuffle } from 'lucide-react-native';
 import { Button, EmptyState, IconButton } from '@/shared/ui';
 import { usePlayer } from '@/features/playback/PlayerContext';
 import { useTrackActions } from '@/shell/TrackActionsContext';
+import { trackRows } from '@/features/library/trackRows';
+import { useTrackSelection } from '@/features/library/useTrackSelection';
+import { TrackSelectionBar } from '@/features/library/TrackSelectionBar';
 import { TrackListItem } from '@/features/library/TrackListItem';
 import { Track } from '@/shared/track';
 import { theme } from '@/shared/theme';
@@ -16,7 +19,7 @@ interface CollectionTrackListProps {
   currentTrackId?: string | null;
   onBack: () => void;
   onOpenOptions?: () => void;
-  onOpenTrackMenu?: (track: Track) => void;
+  onOpenTrackMenu?: (track: Track, index: number) => void;
   emptyState?: React.ReactElement | null;
 }
 
@@ -26,11 +29,14 @@ export function CollectionTrackList({
 }: CollectionTrackListProps) {
   const { playTrack, playCollection } = usePlayer();
   const { openMenu } = useTrackActions();
+  const rows = useMemo(() => trackRows(tracks), [tracks]);
+  const selection = useTrackSelection(rows);
+  const { isSelecting, selected, toggle, clear } = selection;
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <IconButton icon={<ArrowLeft size={22} color={theme.colors.textPrimary} />}
-          onPress={onBack} accessibilityLabel="Back" />
+          onPress={isSelecting ? clear : onBack} accessibilityLabel="Back" />
         <View style={styles.headerMeta}>
           <View style={styles.heading}>
             {marker}
@@ -38,12 +44,13 @@ export function CollectionTrackList({
           </View>
           <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text>
         </View>
-        {onOpenOptions && (
+        {onOpenOptions && !isSelecting && (
           <IconButton icon={<EllipsisVertical size={21} color={theme.colors.textSecondary} />}
             onPress={onOpenOptions} accessibilityLabel={'Options for ' + title} />
         )}
       </View>
-      {tracks.length > 0 && (
+      {isSelecting && <TrackSelectionBar selection={selection} />}
+      {!isSelecting && tracks.length > 0 && (
         <View style={styles.actionBar}>
           <Button variant="primary" icon={<Play size={16} color="#000" fill="#000" />}
             onPress={() => void playCollection(tracks)} style={styles.actionButton}>Play All</Button>
@@ -52,11 +59,14 @@ export function CollectionTrackList({
         </View>
       )}
       <FlatList
-        data={tracks}
-        keyExtractor={(track) => track.id}
-        renderItem={({ item }) => (
-          <TrackListItem track={item} isCurrent={currentTrackId === item.id}
-            onPress={(track) => void playTrack(track, tracks)} onMorePress={onOpenTrackMenu ?? openMenu} />
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={({ item, index }) => (
+          <TrackListItem track={item.track} isCurrent={currentTrackId === item.track.id}
+            selected={isSelecting ? selected.has(item.key) : undefined}
+            onLongPress={() => toggle(item.key)}
+            onPress={isSelecting ? () => toggle(item.key) : (track) => void playTrack(track, tracks, false, index)}
+            onMorePress={onOpenTrackMenu ? (track) => onOpenTrackMenu(track, index) : openMenu} />
         )}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={emptyState === undefined ? (

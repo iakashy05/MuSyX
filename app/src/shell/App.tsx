@@ -6,11 +6,12 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   BackHandler,
+  Keyboard,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { PlayerProvider } from '@/features/playback/PlayerContext';
 import { FavoritesProvider } from '@/features/collections/FavoritesContext';
-import { AudioLibraryProvider } from '@/features/library/AudioLibraryContext';
+import { AudioLibraryProvider, useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { PlaylistsProvider } from '@/features/collections/PlaylistsContext';
 import { TrackActionsProvider } from './TrackActionsContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
@@ -26,15 +27,32 @@ import { ProfileDrawer } from '@/features/settings/ProfileDrawer';
 import { parentRoute, type AppRoute, type CollectionRoute, type PlaylistSelection } from './routes';
 import { NowPlayingProvider, useNowPlaying } from '@/features/playback/NowPlayingVisibility';
 import { useScreenTransition } from './useScreenTransition';
+import { ToastHost } from '@/shared/toast/ToastHost';
+import { ToastProvider, useToast } from '@/shared/toast/ToastProvider';
 import { theme } from '@/shared/theme';
 
 function AppContent() {
+  const { notify } = useToast();
   const [route, setRoute] = useState<AppRoute>({ screen: 'myMusyx' });
   const playlistSelection = route.screen === 'playlists' ? route.selection : null;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const screenTransition = useScreenTransition(playlistSelection ? playlistSelection.kind + ":" + playlistSelection.id : route.screen);
   const { currentTrack } = usePlayer();
+  const { visibleById, filteredTracks, setSearchQuery } = useAudioLibrary();
+  const [songLocation, setSongLocation] = useState<{ trackId: string } | null>(null);
   const { isModalVisible, closeModal } = useNowPlaying();
+
+  const goToSong = (trackId: string) => {
+    if (!visibleById.has(trackId)) {
+      notify({ type: 'error', action: 'songUnavailable' });
+      return;
+    }
+    if (!filteredTracks.some((track) => track.id === trackId)) setSearchQuery('');
+    Keyboard.dismiss();
+    setRoute({ screen: 'myMusyx' });
+    setSongLocation({ trackId });
+    closeModal();
+  };
 
   const closeCollection = () => setRoute({ screen: 'myMusyx' });
   const openCollection = (screen: CollectionRoute) => setRoute(screen === 'playlists'
@@ -75,30 +93,35 @@ function AppContent() {
       <StatusBar style="light" />
 
       {/* Primary Tab Viewport with Keep-Alive State (2 Tabs: My Music & Downloads) */}
-      <Animated.View style={[styles.screenContainer, screenTransition]}>
-        {/* My Music Tab (Core Offline Hub: Songs, Quick Cards, Folders, Playlists, Favorites, Recent) */}
-        <View style={[styles.screenWrapper, route.screen !== 'myMusyx' && styles.screenHidden]}>
-          <MyMusyxScreen
-            onOpenCollection={openCollection}
-            currentTrackId={currentTrack?.id ?? null}
-            hasMiniPlayer={hasMini}
-            onOpenProfile={() => setIsProfileOpen(true)}
-          />
-        </View>
+      <View style={styles.screenContainer}>
+        <Animated.View style={[styles.screenContainer, screenTransition]}>
+          {/* My Music Tab (Core Offline Hub: Songs, Quick Cards, Folders, Playlists, Favorites, Recent) */}
+          <View style={[styles.screenWrapper, route.screen !== 'myMusyx' && styles.screenHidden]}>
+            <MyMusyxScreen
+              onOpenCollection={openCollection}
+              songLocation={songLocation}
+              active={route.screen === 'myMusyx'}
+              currentTrackId={currentTrack?.id ?? null}
+              hasMiniPlayer={hasMini}
+              onOpenProfile={() => setIsProfileOpen(true)}
+            />
+          </View>
 
-        {route.screen === "favorites" && <FavoritesScreen {...collectionProps} onNavigateToLibrary={closeCollection} />}
-        {route.screen === "playlists" && <PlaylistsScreen {...collectionProps} onBack={closeCollection}
-          selection={playlistSelection} onSelect={selectPlaylist} />}
-        {route.screen === "recent" && <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />}
+          {route.screen === "favorites" && <FavoritesScreen {...collectionProps} onNavigateToLibrary={closeCollection} />}
+          {route.screen === "playlists" && <PlaylistsScreen {...collectionProps} onBack={closeCollection}
+            selection={playlistSelection} onSelect={selectPlaylist} />}
+          {route.screen === "recent" && <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />}
 
-        {/* Downloads Tab (Python Downloader Backend Hub) */}
-        <View style={[styles.screenWrapper, route.screen !== 'downloads' && styles.screenHidden]}>
-          <DownloadsScreen
-            hasMiniPlayer={hasMini}
-            onOpenProfile={() => setIsProfileOpen(true)}
-          />
-        </View>
-      </Animated.View>
+          {/* Downloads Tab (Python Downloader Backend Hub) */}
+          <View style={[styles.screenWrapper, route.screen !== 'downloads' && styles.screenHidden]}>
+            <DownloadsScreen
+              hasMiniPlayer={hasMini}
+              onOpenProfile={() => setIsProfileOpen(true)}
+            />
+          </View>
+        </Animated.View>
+        <ToastHost />
+      </View>
 
       {/* Persistent Docked Mini-Player */}
       {hasMini && <MiniPlayer />}
@@ -111,7 +134,7 @@ function AppContent() {
       <ProfileDrawer isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
       {/* Full-Screen Now Playing Modal */}
-      <PlayerModal />
+      <PlayerModal onGoToSong={goToSong} />
     </View>
   );
 }
@@ -129,15 +152,17 @@ function PlaybackTree() {
 
 export default function App() {
   return (
-    <AudioLibraryProvider>
-      <FavoritesProvider>
-        <PlaylistsProvider>
-          <NowPlayingProvider>
-            <PlaybackTree />
-          </NowPlayingProvider>
-        </PlaylistsProvider>
-      </FavoritesProvider>
-    </AudioLibraryProvider>
+    <ToastProvider>
+      <AudioLibraryProvider>
+        <FavoritesProvider>
+          <PlaylistsProvider>
+            <NowPlayingProvider>
+              <PlaybackTree />
+            </NowPlayingProvider>
+          </PlaylistsProvider>
+        </FavoritesProvider>
+      </AudioLibraryProvider>
+    </ToastProvider>
   );
 }
 

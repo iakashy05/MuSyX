@@ -33,6 +33,7 @@ export type PlaybackCommand =
   | { action: 'set'; entries: QueueEntry[]; currentId?: string; shuffle?: boolean;
       positionMs?: number; repeat?: number; play?: boolean }
   | { action: 'nextUp' | 'append'; entry: QueueEntry }
+  | { action: 'appendMany'; entries: QueueEntry[] }
   | { action: 'jump' | 'remove'; id: string }
   | { action: 'move'; id: string; targetId: string }
   | { action: 'sleep'; minutes: number }

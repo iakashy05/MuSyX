@@ -369,7 +369,8 @@ class PlaybackService : MediaSessionService() {
           checkpoint()
         }
       }
-      "append", "nextUp" -> insert(payload.getJSONObject("entry"), action == "nextUp")
+      "append", "nextUp" -> insert(listOf(payload.getJSONObject("entry")), action == "nextUp")
+      "appendMany" -> insert(jsonObjects(payload.getJSONArray("entries")), false)
       "remove" -> remove(payload.getString("id"))
       "move" -> move(payload.getString("id"), payload.optString("targetId").ifEmpty { payload.getString("beforeId") })
       "clearUpcoming" -> {
@@ -457,21 +458,22 @@ class PlaybackService : MediaSessionService() {
     if (player.playbackState == Player.STATE_IDLE) player.prepare()
   }
 
-  private fun insert(entry: JSONObject, next: Boolean) {
-    val id = entry.getString("id")
-    val item = mediaItem(entry)
+  private fun insert(newEntries: List<JSONObject>, next: Boolean) {
+    if (newEntries.isEmpty()) return
+    val ids = newEntries.map { it.getString("id") }
     if (entries.isEmpty()) {
-      setQueue(listOf(entry), id, 0, player.shuffleModeEnabled, emptyList(), next)
+      setQueue(newEntries, ids.first(), 0, player.shuffleModeEnabled, ids, next)
       return
     }
+    val items = newEntries.map { mediaItem(it) }
     val before = playbackOrder()
     val current = currentId()
     val index = if (next && !player.shuffleModeEnabled) indexOf(current) + 1 else entries.size
-    val updated = entries.values.toMutableList().apply { add(index, entry) }
+    val updated = entries.values.toMutableList().apply { addAll(index, newEntries) }
     entries.clear()
     updated.forEach { entries[it.getString("id")] = it }
-    player.addMediaItem(index, item)
-    syncShuffle(QueueOrder.insert(before, id, current, next))
+    player.addMediaItems(index, items)
+    syncShuffle(if (next) QueueOrder.insert(before, ids.single(), current, true) else before + ids)
     saveQueue()
   }
 

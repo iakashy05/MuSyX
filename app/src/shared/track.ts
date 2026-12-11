@@ -37,6 +37,7 @@ export interface Playlist {
   name: string;
   description?: string;
   trackIds: string[];
+  pinned?: boolean;
   createdAt: number;
   updatedAt: number;
 }
