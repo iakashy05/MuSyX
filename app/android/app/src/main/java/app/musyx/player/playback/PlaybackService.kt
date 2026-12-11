@@ -27,7 +27,6 @@ import app.musyx.player.R
 import app.musyx.player.artwork.ArtworkCache
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import kotlin.random.Random
@@ -39,7 +38,7 @@ private const val CLEAR_CONTROLS_COMMAND = "app.musyx.player.CLEAR_CONTROLS"
 class PlaybackService : MediaSessionService() {
   private lateinit var player: ExoPlayer
   private lateinit var session: MediaSession
-  private val prefs by lazy { getSharedPreferences("musyx_playback_v2", MODE_PRIVATE) }
+  private val stateStore by lazy { PlaybackStateStore(getSharedPreferences("musyx_playback_v2", MODE_PRIVATE)) }
   private val handler = Handler(Looper.getMainLooper())
   private val entries = linkedMapOf<String, JSONObject>()
   private var shuffledIds = emptyList<String>()
@@ -219,16 +218,16 @@ class PlaybackService : MediaSessionService() {
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
       }
       return try {
-        val payload = JSONObject(args.getString("payload") ?: "{}")
-        val action = payload.optString("action")
+        val request = PlaybackRequest.decode(args)
+        val action = request.action
         if (action != "snapshot") {
           navigation = true
-          try { dispatch(action, payload) } finally { navigation = false }
+          try { dispatch(action, request.payload) } finally { navigation = false }
           checkpoint()
           notifyApp()
         }
         Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply {
-          putString("snapshot", snapshot(payload.optString("queueVersion")).toString())
+          putString("snapshot", snapshot(request.queueVersion).toString())
         }))
       } catch (failure: Exception) {
         Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE, Bundle().apply {
@@ -361,8 +360,8 @@ class PlaybackService : MediaSessionService() {
     when (action) {
       "set" -> {
         failedIds.clear()
-        setQueue(objects(payload.getJSONArray("entries")), payload.optString("currentId"),
-          payload.optLong("positionMs"), payload.optBoolean("shuffle"), strings(payload.optJSONArray("order")),
+        setQueue(jsonObjects(payload.getJSONArray("entries")), payload.optString("currentId"),
+          payload.optLong("positionMs"), payload.optBoolean("shuffle"), jsonStrings(payload.optJSONArray("order")),
           payload.optBoolean("play", true))
         if (payload.has("repeat")) {
           player.repeatMode = if (!player.shuffleModeEnabled && payload.getInt("repeat") == Player.REPEAT_MODE_ONE)
@@ -372,7 +371,7 @@ class PlaybackService : MediaSessionService() {
       }
       "append", "nextUp" -> insert(payload.getJSONObject("entry"), action == "nextUp")
       "remove" -> remove(payload.getString("id"))
-      "move" -> move(payload.getString("id"), payload.getString("beforeId"))
+      "move" -> move(payload.getString("id"), payload.optString("targetId").ifEmpty { payload.getString("beforeId") })
       "clearUpcoming" -> {
         val order = playbackOrder()
         val upcoming = order.drop((currentId()?.let(order::indexOf) ?: -1) + 1)
@@ -411,19 +410,19 @@ class PlaybackService : MediaSessionService() {
         if (minutes > 0) handler.postDelayed(stopForSleep, minutes * 60_000L)
       }
       "checkpoint" -> Unit
-      "reconcile" -> reconcile(objects(payload.getJSONArray("tracks")))
+      "reconcile" -> reconcile(jsonObjects(payload.getJSONArray("tracks")))
       "migrateHistory" -> {
-        objects(payload.getJSONArray("recent")).forEach { track ->
+        jsonObjects(payload.getJSONArray("recent")).forEach { track ->
           if (history.none { it.optString("id") == track.optString("id") }) {
             history.add(track)
           }
         }
         if (history.size > 20) history.subList(20, history.size).clear()
-        prefs.edit().putString("recent", JSONArray(history).toString()).apply()
+        stateStore.saveHistory(history)
       }
       "clearHistory" -> {
         history.clear()
-        prefs.edit().remove("recent").apply()
+        stateStore.clearHistory()
       }
       "reset" -> {
         handler.removeCallbacks(stopForSleep)
@@ -533,52 +532,47 @@ class PlaybackService : MediaSessionService() {
     if (changed) saveQueue()
   }
 
-  private fun snapshot(knownQueueVersion: String) = JSONObject()
-    .put("queueVersion", queueVersion)
-    .apply { if (knownQueueVersion != queueVersion) put("entries", JSONArray(playbackOrder().mapNotNull(entries::get))) }
-    .put("currentId", currentId())
-    .put("isPlaying", player.isPlaying)
-    .put("isBuffering", player.playbackState == Player.STATE_BUFFERING)
-    .put("isShuffle", player.shuffleModeEnabled)
-    .put("repeat", player.repeatMode)
-    .put("error", error)
-    .put("sleepRemaining", (sleepUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0))
-    .put("initialized", prefs.contains("queue"))
-    .put("recent", JSONArray(history))
+  private fun snapshot(knownQueueVersion: String): JSONObject {
+    val visibleEntries = if (knownQueueVersion == queueVersion) null else playbackOrder().mapNotNull(entries::get)
+    return PlaybackState(
+      queueVersion = queueVersion,
+      currentId = currentId(),
+      isPlaying = player.isPlaying,
+      isBuffering = player.playbackState == Player.STATE_BUFFERING,
+      isShuffle = player.shuffleModeEnabled,
+      repeat = player.repeatMode,
+      error = error,
+      sleepRemaining = (sleepUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0),
+      initialized = stateStore.initialized,
+      recent = history,
+    ).encode(visibleEntries)
+  }
 
   private fun saveQueue() {
     queueVersion = UUID.randomUUID().toString()
-    prefs.edit()
-      .putString("queue", JSONArray(entries.values.toList()).toString())
-      .putString("order", JSONArray(shuffledIds).toString())
-      .putBoolean("shuffle", player.shuffleModeEnabled)
-      .putString("current", currentId())
-      .putLong("position", player.currentPosition)
-      .putInt("repeat", player.repeatMode)
-      .apply()
+    stateStore.saveQueue(SavedPlaybackQueue(
+      entries = entries.values.toList(),
+      order = shuffledIds,
+      currentId = currentId(),
+      position = player.currentPosition,
+      shuffle = player.shuffleModeEnabled,
+      repeat = player.repeatMode,
+    ))
   }
 
   private fun checkpoint() {
-    if (entries.isEmpty()) return
-    prefs.edit().putString("current", currentId())
-      .putLong("position", player.currentPosition)
-      .putInt("repeat", player.repeatMode).apply()
+    if (entries.isNotEmpty()) stateStore.checkpoint(currentId(), player.currentPosition, player.repeatMode)
   }
 
   private fun restore() {
-    history.addAll(runCatching { objects(JSONArray(prefs.getString("recent", "[]"))) }.getOrDefault(emptyList()))
-    val raw = prefs.getString("queue", null) ?: return
+    history.addAll(stateStore.loadHistory())
     runCatching {
-      val saved = objects(JSONArray(raw))
-      val current = prefs.getString("current", null)
-      val position = prefs.getLong("position", 0)
-      val repeat = prefs.getInt("repeat", Player.REPEAT_MODE_ALL)
-      player.repeatMode = if (repeat == Player.REPEAT_MODE_ONE) repeat else Player.REPEAT_MODE_ALL
-      val currentTrack = saved.firstOrNull { it.optString("id") == current }?.optJSONObject("track")
+      val saved = stateStore.loadQueue(Player.REPEAT_MODE_ALL) ?: return
+      player.repeatMode = if (saved.repeat == Player.REPEAT_MODE_ONE) saved.repeat else Player.REPEAT_MODE_ALL
+      val currentTrack = saved.entries.firstOrNull { it.optString("id") == saved.currentId }?.optJSONObject("track")
       val duration = (currentTrack?.optDouble("duration", 0.0) ?: 0.0) * 1000
-      val time = if (duration > 0) position.coerceIn(0, duration.toLong()) else position
-      setQueue(saved, current, time, prefs.getBoolean("shuffle", false),
-        strings(JSONArray(prefs.getString("order", "[]"))), false)
+      val time = if (duration > 0) saved.position.coerceIn(0, duration.toLong()) else saved.position
+      setQueue(saved.entries, saved.currentId, time, saved.shuffle, saved.order, false)
     }
   }
 
@@ -586,7 +580,7 @@ class PlaybackService : MediaSessionService() {
     history.removeAll { it.optString("id") == track.optString("id") }
     history.add(0, track)
     if (history.size > 20) history.removeAt(history.lastIndex)
-    prefs.edit().putString("recent", JSONArray(history).toString()).apply()
+    stateStore.saveHistory(history)
   }
 
   private fun loadCurrentArtwork() {
@@ -611,9 +605,4 @@ class PlaybackService : MediaSessionService() {
       session.sendCustomCommand(it, SessionCommand(PLAYBACK_COMMAND, Bundle.EMPTY), Bundle.EMPTY)
     }
   }
-
-  private fun objects(array: JSONArray): List<JSONObject> = List(array.length()) { array.getJSONObject(it) }
-
-  private fun strings(array: JSONArray?): List<String> =
-    if (array == null) emptyList() else List(array.length()) { array.getString(it) }
 }

@@ -1,0 +1,160 @@
+import { useState, useEffect, useRef } from 'react';
+import {
+  Animated,
+  StyleSheet,
+  View,
+  Platform,
+  StatusBar as RNStatusBar,
+  BackHandler,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { PlayerProvider } from '@/features/playback/PlayerContext';
+import { FavoritesProvider } from '@/features/collections/FavoritesContext';
+import { AudioLibraryProvider } from '@/features/library/AudioLibraryContext';
+import { PlaylistsProvider } from '@/features/collections/PlaylistsContext';
+import { TrackActionsProvider } from './TrackActionsContext';
+import { usePlayer } from '@/features/playback/PlayerContext';
+import { MyMusyxScreen } from '@/features/library/MyMusyxScreen';
+import { FavoritesScreen } from '@/features/collections/FavoritesScreen';
+import { PlaylistsScreen } from '@/features/collections/PlaylistsScreen';
+import { RecentScreen } from '@/features/collections/RecentScreen';
+import { DownloadsScreen } from '@/features/downloads/DownloadsScreen';
+import { PlayerModal } from '@/features/playback/PlayerModal';
+import { MiniPlayer } from '@/features/playback/MiniPlayer';
+import { BottomTabBar } from './BottomTabBar';
+import { ProfileDrawer } from '@/features/settings/ProfileDrawer';
+import { parentRoute, type AppRoute, type CollectionRoute, type PlaylistSelection } from './routes';
+import { NowPlayingProvider, useNowPlaying } from '@/features/playback/NowPlayingVisibility';
+import { useScreenTransition } from './useScreenTransition';
+import { theme } from '@/shared/theme';
+
+function AppContent() {
+  const [route, setRoute] = useState<AppRoute>({ screen: 'myMusyx' });
+  const playlistSelection = route.screen === 'playlists' ? route.selection : null;
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const screenTransition = useScreenTransition(playlistSelection ? playlistSelection.kind + ":" + playlistSelection.id : route.screen);
+  const { currentTrack } = usePlayer();
+  const { isModalVisible, closeModal } = useNowPlaying();
+
+  const closeCollection = () => setRoute({ screen: 'myMusyx' });
+  const openCollection = (screen: CollectionRoute) => setRoute(screen === 'playlists'
+    ? { screen, selection: null } : { screen });
+  const selectPlaylist = (selection: PlaylistSelection | null) => setRoute((current) =>
+    current.screen === 'playlists' ? { screen: 'playlists', selection } : current);
+
+  // Layered Android hardware back button handler
+  const backAction = useRef<() => boolean>(() => false);
+  backAction.current = () => {
+    // 1. If full player modal is open, dismiss it
+    if (isModalVisible) {
+      closeModal();
+      return true;
+    }
+
+    // 2. If profile drawer is open, close it
+    if (isProfileOpen) {
+      setIsProfileOpen(false);
+      return true;
+    }
+
+    const parent = parentRoute(route);
+    if (!parent) return false;
+    setRoute(parent);
+    return true;
+  };
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => backAction.current());
+    return () => subscription.remove();
+  }, []);
+
+  const hasMini = !!currentTrack;
+  const collectionProps = { currentTrackId: currentTrack?.id, hasMiniPlayer: hasMini };
+
+  return (
+    <View style={styles.container}>
+      <StatusBar style="light" />
+
+      {/* Primary Tab Viewport with Keep-Alive State (2 Tabs: My Music & Downloads) */}
+      <Animated.View style={[styles.screenContainer, screenTransition]}>
+        {/* My Music Tab (Core Offline Hub: Songs, Quick Cards, Folders, Playlists, Favorites, Recent) */}
+        <View style={[styles.screenWrapper, route.screen !== 'myMusyx' && styles.screenHidden]}>
+          <MyMusyxScreen
+            onOpenCollection={openCollection}
+            currentTrackId={currentTrack?.id ?? null}
+            hasMiniPlayer={hasMini}
+            onOpenProfile={() => setIsProfileOpen(true)}
+          />
+        </View>
+
+        {route.screen === "favorites" && <FavoritesScreen {...collectionProps} onNavigateToLibrary={closeCollection} />}
+        {route.screen === "playlists" && <PlaylistsScreen {...collectionProps} onBack={closeCollection}
+          selection={playlistSelection} onSelect={selectPlaylist} />}
+        {route.screen === "recent" && <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />}
+
+        {/* Downloads Tab (Python Downloader Backend Hub) */}
+        <View style={[styles.screenWrapper, route.screen !== 'downloads' && styles.screenHidden]}>
+          <DownloadsScreen
+            hasMiniPlayer={hasMini}
+            onOpenProfile={() => setIsProfileOpen(true)}
+          />
+        </View>
+      </Animated.View>
+
+      {/* Persistent Docked Mini-Player */}
+      {hasMini && <MiniPlayer />}
+
+      {/* Sleek 2-Tab Bottom Navigation Bar (My Music | Downloads) */}
+      {(route.screen === 'myMusyx' || route.screen === 'downloads') &&
+        <BottomTabBar activeTab={route.screen} onSelectTab={(screen) => setRoute({ screen })} />}
+
+      {/* Profile Side Drawer with Settings Tab */}
+      <ProfileDrawer isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+
+      {/* Full-Screen Now Playing Modal */}
+      <PlayerModal />
+    </View>
+  );
+}
+
+function PlaybackTree() {
+  const { closeModal } = useNowPlaying();
+  return (
+    <PlayerProvider onReset={closeModal}>
+      <TrackActionsProvider>
+        <AppContent />
+      </TrackActionsProvider>
+    </PlayerProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <AudioLibraryProvider>
+      <FavoritesProvider>
+        <PlaylistsProvider>
+          <NowPlayingProvider>
+            <PlaybackTree />
+          </NowPlayingProvider>
+        </PlaylistsProvider>
+      </FavoritesProvider>
+    </AudioLibraryProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+    paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight : 0,
+  },
+  screenContainer: {
+    flex: 1,
+    position: 'relative',
+  },
+  screenWrapper: {
+    flex: 1,
+  },
+  screenHidden: {
+    display: 'none',
+  },
+});

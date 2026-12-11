@@ -1,0 +1,165 @@
+import * as MediaLibrary from 'expo-media-library/legacy';
+import { Platform } from 'react-native';
+import { Track } from '@/shared/track';
+import { parseTrackName } from '@/shared/formatters';
+import { libraryIndexService } from './libraryIndexService';
+
+export interface ScanResult {
+  tracks: Track[];
+  count: number;
+  scanDurationMs: number;
+}
+
+// Sample mock tracks for web development or fallback preview
+const MOCK_TRACKS: Track[] = [
+  {
+    id: 'mock-1',
+    uri: 'https://example.com/audio/track1.m4a',
+    filename: 'Midnight City - M83.m4a',
+    title: 'Midnight City',
+    artist: 'M83',
+    album: 'Hurry Up, We\'re Dreaming',
+    folder: 'Music',
+    artworkUri: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300&q=80',
+    duration: 243,
+    extension: 'm4a',
+    creationTime: Date.now() - 86400000 * 2,
+    modificationTime: Date.now() - 86400000 * 2,
+    isFavorite: false,
+  },
+  {
+    id: 'mock-2',
+    uri: 'https://example.com/audio/track2.m4a',
+    filename: 'Starboy - The Weeknd.m4a',
+    title: 'Starboy',
+    artist: 'The Weeknd',
+    album: 'Starboy',
+    folder: 'Download',
+    artworkUri: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300&q=80',
+    duration: 230,
+    extension: 'm4a',
+    creationTime: Date.now() - 86400000 * 5,
+    modificationTime: Date.now() - 86400000 * 5,
+    isFavorite: true,
+  },
+  {
+    id: 'mock-3',
+    uri: 'https://example.com/audio/track3.mp3',
+    filename: 'Get Lucky - Daft Punk.mp3',
+    title: 'Get Lucky',
+    artist: 'Daft Punk',
+    album: 'Random Access Memories',
+    folder: 'Music',
+    artworkUri: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=300&q=80',
+    duration: 248,
+    extension: 'mp3',
+    creationTime: Date.now() - 86400000 * 10,
+    modificationTime: Date.now() - 86400000 * 10,
+    isFavorite: false,
+  },
+  {
+    id: 'mock-4',
+    uri: 'https://example.com/audio/track4.m4a',
+    filename: 'Blinding Lights - The Weeknd.m4a',
+    title: 'Blinding Lights',
+    artist: 'The Weeknd',
+    album: 'After Hours',
+    folder: 'Download',
+    artworkUri: 'https://images.unsplash.com/photo-1487180144351-b8472da7d491?w=300&q=80',
+    duration: 200,
+    extension: 'm4a',
+    creationTime: Date.now() - 86400000 * 15,
+    modificationTime: Date.now() - 86400000 * 15,
+    isFavorite: false,
+  },
+];
+
+/**
+ * Scans local storage for audio files.
+ * Uses expo-media-library/legacy for full compatibility with Expo Go and custom dev builds.
+ */
+export async function scanAudioFiles(options?: {
+  useMockOnWeb?: boolean;
+}): Promise<ScanResult> {
+  const startTime = Date.now();
+  const useMockOnWeb = options?.useMockOnWeb ?? true;
+
+  if (Platform.OS === 'web' && useMockOnWeb) {
+    await new Promise((r) => setTimeout(r, 600));
+    return {
+      tracks: MOCK_TRACKS,
+      count: MOCK_TRACKS.length,
+      scanDurationMs: Date.now() - startTime,
+    };
+  }
+
+  const tracks: Track[] = [];
+
+  try {
+    const indexed = await libraryIndexService.scanLocalAudio();
+    if (indexed) {
+      const tracks = indexed.map((track) => {
+        const fallback = parseTrackName(track.filename);
+        return { ...track, title: track.title || fallback.title, artist: track.artist || fallback.artist, extension: fallback.extension };
+      });
+      return { tracks, count: tracks.length, scanDurationMs: Date.now() - startTime };
+    }
+
+    let hasNextPage = true;
+    let endCursor: string | undefined = undefined;
+
+    while (hasNextPage) {
+      const page = await MediaLibrary.getAssetsAsync({
+        mediaType: 'audio',
+        first: 500,
+        after: endCursor,
+        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
+      });
+
+      for (const asset of page.assets) {
+        const rawDurationSec = asset.duration || 0;
+
+        const parsed = parseTrackName(asset.filename);
+
+        // Extract folder name from uri (e.g. file:///storage/emulated/0/Download/song.mp3 -> Download)
+        let folderName = 'Music';
+        try {
+          const rawUri = decodeURIComponent(asset.uri || '');
+          const clean = rawUri.replace(/^file:\/\//, '').replace(/\/[^/]+$/, '');
+          const parts = clean.split('/').filter(Boolean);
+          if (parts.length > 0) {
+            folderName = parts[parts.length - 1];
+          }
+        } catch {}
+
+        tracks.push({
+          id: asset.id,
+          uri: asset.uri,
+          filename: asset.filename,
+          title: parsed.title,
+          artist: parsed.artist,
+          albumId: (asset as any).albumId ? String((asset as any).albumId) : undefined,
+          artworkUri: undefined,
+          folder: folderName,
+          duration: rawDurationSec,
+          creationTime: asset.creationTime,
+          modificationTime: asset.modificationTime,
+          extension: parsed.extension,
+        });
+      }
+
+      hasNextPage = page.hasNextPage;
+      if (hasNextPage && (!page.endCursor || page.endCursor === endCursor)) break;
+      endCursor = page.endCursor;
+    }
+
+    return {
+      tracks,
+      count: tracks.length,
+      scanDurationMs: Date.now() - startTime,
+    };
+  } catch (err) {
+    console.error('getAssetsAsync scan failed:', err);
+    throw err;
+  }
+}
