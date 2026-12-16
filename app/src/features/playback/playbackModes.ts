@@ -1,4 +1,6 @@
-import { Repeat, Repeat1, Shuffle } from 'lucide-react-native';
+import Repeat from 'lucide-react-native/icons/repeat';
+import Repeat1 from 'lucide-react-native/icons/repeat-1';
+import Shuffle from 'lucide-react-native/icons/shuffle';
 import type { PlaybackMode } from './PlayerContext';
 
 export const playbackModes = {

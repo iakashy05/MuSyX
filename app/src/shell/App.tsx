@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import {
   Animated,
   StyleSheet,
@@ -19,11 +19,9 @@ import { MyMusyxScreen } from '@/features/library/MyMusyxScreen';
 import { FavoritesScreen } from '@/features/collections/FavoritesScreen';
 import { PlaylistsScreen } from '@/features/collections/PlaylistsScreen';
 import { RecentScreen } from '@/features/collections/RecentScreen';
-import { DownloadsScreen } from '@/features/downloads/DownloadsScreen';
 import { PlayerModal } from '@/features/playback/PlayerModal';
 import { MiniPlayer } from '@/features/playback/MiniPlayer';
 import { BottomTabBar } from './BottomTabBar';
-import { ProfileDrawer } from '@/features/settings/ProfileDrawer';
 import { parentRoute, type AppRoute, type CollectionRoute, type PlaylistSelection } from './routes';
 import { NowPlayingProvider, useNowPlaying } from '@/features/playback/NowPlayingVisibility';
 import { useScreenTransition } from './useScreenTransition';
@@ -31,11 +29,17 @@ import { ToastHost } from '@/shared/toast/ToastHost';
 import { ToastProvider, useToast } from '@/shared/toast/ToastProvider';
 import { theme } from '@/shared/theme';
 
+const DownloadsScreen = lazy(() => import('@/features/downloads/DownloadsScreen')
+  .then(module => ({ default: module.DownloadsScreen })));
+const ProfileDrawer = lazy(() => import('@/features/settings/ProfileDrawer')
+  .then(module => ({ default: module.ProfileDrawer })));
+
 function AppContent() {
   const { notify } = useToast();
   const [route, setRoute] = useState<AppRoute>({ screen: 'myMusyx' });
   const playlistSelection = route.screen === 'playlists' ? route.selection : null;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [downloadsVisited, setDownloadsVisited] = useState(false);
   const screenTransition = useScreenTransition(playlistSelection ? playlistSelection.kind + ":" + playlistSelection.id : route.screen);
   const { currentTrack } = usePlayer();
   const { visibleById, filteredTracks, setSearchQuery } = useAudioLibrary();
@@ -112,13 +116,14 @@ function AppContent() {
             selection={playlistSelection} onSelect={selectPlaylist} />}
           {route.screen === "recent" && <RecentScreen {...collectionProps} onNavigateToSongs={closeCollection} />}
 
-          {/* Downloads Tab (Python Downloader Backend Hub) */}
-          <View style={[styles.screenWrapper, route.screen !== 'downloads' && styles.screenHidden]}>
-            <DownloadsScreen
-              hasMiniPlayer={hasMini}
-              onOpenProfile={() => setIsProfileOpen(true)}
-            />
-          </View>
+          {/* Preserve the search field after the first visit without mounting it at launch. */}
+          {downloadsVisited && (
+            <View style={[styles.screenWrapper, route.screen !== 'downloads' && styles.screenHidden]}>
+              <Suspense fallback={null}>
+                <DownloadsScreen hasMiniPlayer={hasMini} onOpenProfile={() => setIsProfileOpen(true)} />
+              </Suspense>
+            </View>
+          )}
         </Animated.View>
         <ToastHost />
       </View>
@@ -128,10 +133,17 @@ function AppContent() {
 
       {/* Sleek 2-Tab Bottom Navigation Bar (My Music | Downloads) */}
       {(route.screen === 'myMusyx' || route.screen === 'downloads') &&
-        <BottomTabBar activeTab={route.screen} onSelectTab={(screen) => setRoute({ screen })} />}
+        <BottomTabBar activeTab={route.screen} onSelectTab={(screen) => {
+          if (screen === 'downloads') setDownloadsVisited(true);
+          setRoute({ screen });
+        }} />}
 
       {/* Profile Side Drawer with Settings Tab */}
-      <ProfileDrawer isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+      {isProfileOpen && (
+        <Suspense fallback={null}>
+          <ProfileDrawer isOpen onClose={() => setIsProfileOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Full-Screen Now Playing Modal */}
       <PlayerModal onGoToSong={goToSong} />

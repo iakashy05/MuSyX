@@ -6,11 +6,9 @@ import {
   Pressable,
   ScrollView,
 } from 'react-native';
-import {
-  Plus,
-  Check,
-  FolderPlus,
-} from 'lucide-react-native';
+import Plus from 'lucide-react-native/icons/plus';
+import Check from 'lucide-react-native/icons/check';
+import FolderPlus from 'lucide-react-native/icons/folder-plus';
 import { ModalSheet, Button, Input, EmptyState } from '@/shared/ui';
 import { Track } from '@/shared/track';
 import { PlaylistIcon } from './PlaylistIcon';

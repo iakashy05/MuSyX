@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { resolveTrackIds } from '@/features/library/librarySelectors';
-import { Clock } from 'lucide-react-native';
+import Clock from 'lucide-react-native/icons/clock';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
 import { CollectionTrackList } from './CollectionTrackList';

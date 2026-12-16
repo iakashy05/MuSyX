@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
-import { Heart } from 'lucide-react-native';
+import Heart from 'lucide-react-native/icons/heart';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { useFavorites } from './FavoritesContext';
 import { CollectionTrackList } from './CollectionTrackList';

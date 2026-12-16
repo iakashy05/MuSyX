@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, TouchableOpacity, Platform } from 'react-native';
-import { Headphones, Download } from 'lucide-react-native';
+import Headphones from 'lucide-react-native/icons/headphones';
+import Download from 'lucide-react-native/icons/download';
 import { theme } from '@/shared/theme';
 
 import type { RootTabType } from './routes';

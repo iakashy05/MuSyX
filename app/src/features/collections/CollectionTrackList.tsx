@@ -1,6 +1,10 @@
 import React, { useCallback, useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { ArrowLeft, EllipsisVertical, Music, Play, Shuffle } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
+import Music from 'lucide-react-native/icons/music';
+import Play from 'lucide-react-native/icons/play';
+import Shuffle from 'lucide-react-native/icons/shuffle';
 import { Button, EmptyState, IconButton } from '@/shared/ui';
 import { usePlayer } from '@/features/playback/PlayerContext';
 import { useTrackActions } from '@/shell/TrackActionsContext';

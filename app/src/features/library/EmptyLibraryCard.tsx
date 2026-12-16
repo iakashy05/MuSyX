@@ -1,5 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import { Music, Search, RotateCw } from 'lucide-react-native';
+import Music from 'lucide-react-native/icons/music';
+import Search from 'lucide-react-native/icons/search';
+import RotateCw from 'lucide-react-native/icons/rotate-cw';
 import { EmptyState } from '@/shared/ui';
 import { theme } from '@/shared/theme';
 

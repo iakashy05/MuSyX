@@ -1,5 +1,7 @@
 import { StyleSheet, Text, View, Pressable } from 'react-native';
-import { FolderOpen, ShieldCheck, Settings } from 'lucide-react-native';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Settings from 'lucide-react-native/icons/settings';
 import { theme } from '@/shared/theme';
 
 interface PermissionCardProps {

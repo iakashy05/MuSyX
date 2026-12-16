@@ -1,7 +1,10 @@
 import { ToastModal } from '@/shared/toast/ToastHost';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowUpDown, Check, FolderPlus, Plus } from 'lucide-react-native';
+import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
+import Check from 'lucide-react-native/icons/check';
+import FolderPlus from 'lucide-react-native/icons/folder-plus';
+import Plus from 'lucide-react-native/icons/plus';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { usePlaylists } from './PlaylistsContext';
 import { trackMatches } from '@/features/library/librarySelectors';

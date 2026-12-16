@@ -1,6 +1,10 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
-import { Music, Play, MoreVertical, Check, Circle } from 'lucide-react-native';
+import Music from 'lucide-react-native/icons/music';
+import Play from 'lucide-react-native/icons/play';
+import MoreVertical from 'lucide-react-native/icons/ellipsis-vertical';
+import Check from 'lucide-react-native/icons/check';
+import Circle from 'lucide-react-native/icons/circle';
 import { useTrackArtwork } from './useTrackArtwork';
 import { Track } from '@/shared/track';
 import { theme } from '@/shared/theme';

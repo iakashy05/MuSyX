@@ -1,4 +1,12 @@
-import { FolderPlus, Heart, Info, ListPlus, SkipForward, Trash2, ArrowUp, ArrowDown, LocateFixed } from 'lucide-react-native';
+import FolderPlus from 'lucide-react-native/icons/folder-plus';
+import Heart from 'lucide-react-native/icons/heart';
+import Info from 'lucide-react-native/icons/info';
+import ListPlus from 'lucide-react-native/icons/list-plus';
+import SkipForward from 'lucide-react-native/icons/skip-forward';
+import Trash2 from 'lucide-react-native/icons/trash';
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
+import LocateFixed from 'lucide-react-native/icons/locate-fixed';
 import { ActionSheet, SheetAction } from '@/shared/ui/ActionSheet';
 import { Track } from '@/shared/track';
 import { useFavorites } from '@/features/collections/FavoritesContext';

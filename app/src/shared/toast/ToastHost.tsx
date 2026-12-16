@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Modal, StatusBar, StyleSheet, Text, View, type ModalProps } from 'react-native';
-import { CircleAlert, CircleCheck } from 'lucide-react-native';
+import CircleAlert from 'lucide-react-native/icons/circle-alert';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
 import { theme } from '@/shared/theme';
 import { useToast } from './ToastProvider';
 import { toastText } from './toastModel';

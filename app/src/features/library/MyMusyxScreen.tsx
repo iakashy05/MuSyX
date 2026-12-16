@@ -9,16 +9,14 @@ import {
   Image,
   TextInput,
 } from 'react-native';
-import {
-  Settings,
-  Search,
-  Heart,
-  Clock,
-  Play,
-  Shuffle,
-  ArrowUpDown,
-  Check,
-} from 'lucide-react-native';
+import Settings from 'lucide-react-native/icons/settings';
+import Search from 'lucide-react-native/icons/search';
+import Heart from 'lucide-react-native/icons/heart';
+import Clock from 'lucide-react-native/icons/clock';
+import Play from 'lucide-react-native/icons/play';
+import Shuffle from 'lucide-react-native/icons/shuffle';
+import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
+import Check from 'lucide-react-native/icons/check';
 import { useAudioLibrary } from './AudioLibraryContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
 import { PlaylistIcon } from '@/features/collections/PlaylistIcon';
@@ -69,7 +67,7 @@ export function MyMusyxScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.topBar}>
+      <View nativeID="musyx-home-header" style={styles.topBar}>
         <TouchableOpacity activeOpacity={0.72} style={styles.avatarButton}
           onPress={onOpenProfile}
           hitSlop={8}

@@ -1,5 +1,5 @@
 import { TouchableOpacity, StyleSheet, Text, View } from 'react-native';
-import { ArrowLeft } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import { theme } from '@/shared/theme';
 
 export function CollectionHeader({ title, onBack }: { title: string; onBack: () => void }) {

@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react-native';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Pin from 'lucide-react-native/icons/pin';
+import PinOff from 'lucide-react-native/icons/pin-off';
+import Play from 'lucide-react-native/icons/play';
+import Shuffle from 'lucide-react-native/icons/shuffle';
+import Trash2 from 'lucide-react-native/icons/trash';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { resolveTrackIds } from '@/features/library/librarySelectors';
 import { usePlayer } from '@/features/playback/PlayerContext';

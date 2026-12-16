@@ -1,5 +1,8 @@
 import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
-import { Play, Pause, SkipForward, Music } from 'lucide-react-native';
+import Play from 'lucide-react-native/icons/play';
+import Pause from 'lucide-react-native/icons/pause';
+import SkipForward from 'lucide-react-native/icons/skip-forward';
+import Music from 'lucide-react-native/icons/music';
 import { usePlayer, usePlaybackProgress } from './PlayerContext';
 import { useNowPlaying } from './NowPlayingVisibility';
 import { useTrackArtwork } from '@/features/library/useTrackArtwork';

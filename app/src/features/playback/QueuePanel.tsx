@@ -5,7 +5,12 @@ import {
 import { playbackModes } from './playbackModes';
 import { ROW_HEIGHT } from './queueMotion';
 import { slide, useQueueDrag } from './useQueueDrag';
-import { ChevronDown, EllipsisVertical, ListPlus, Music, Play, Trash2 } from 'lucide-react-native';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
+import ListPlus from 'lucide-react-native/icons/list-plus';
+import Music from 'lucide-react-native/icons/music';
+import Play from 'lucide-react-native/icons/play';
+import Trash2 from 'lucide-react-native/icons/trash';
 import { useTrackArtwork } from '@/features/library/useTrackArtwork';
 import { usePlayer, type PlayerContextType } from './PlayerContext';
 import { useTrackActions } from '@/shell/TrackActionsContext';

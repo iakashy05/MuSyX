@@ -11,17 +11,15 @@ import {
   useWindowDimensions,
   Image,
 } from 'react-native';
-import {
-  ChevronDown,
-  Play,
-  Pause,
-  SkipForward,
-  SkipBack,
-  ListMusic,
-  Music,
-  Heart,
-  EllipsisVertical,
-} from 'lucide-react-native';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Play from 'lucide-react-native/icons/play';
+import Pause from 'lucide-react-native/icons/pause';
+import SkipForward from 'lucide-react-native/icons/skip-forward';
+import SkipBack from 'lucide-react-native/icons/skip-back';
+import ListMusic from 'lucide-react-native/icons/list-music';
+import Music from 'lucide-react-native/icons/music';
+import Heart from 'lucide-react-native/icons/heart';
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
 import { usePlayer } from './PlayerContext';
 import { useFavorites } from '@/features/collections/FavoritesContext';
 import { useTrackActions } from '@/shell/TrackActionsContext';

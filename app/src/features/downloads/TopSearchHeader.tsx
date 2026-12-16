@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, View, TextInput, Pressable, TouchableOpacity } from 'react-native';
-import { Settings, Search, X } from 'lucide-react-native';
+import Settings from 'lucide-react-native/icons/settings';
+import Search from 'lucide-react-native/icons/search';
+import X from 'lucide-react-native/icons/x';
 import { theme } from '@/shared/theme';
 
 interface TopSearchHeaderProps {

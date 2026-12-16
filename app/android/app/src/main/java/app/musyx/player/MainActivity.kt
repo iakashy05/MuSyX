@@ -2,22 +2,53 @@ package app.musyx.player
 
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.facebook.react.uimanager.util.ReactFindViewUtil
 
 import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
-    // Set the theme to AppTheme BEFORE onCreate to support
-    // coloring the background, status bar, and navigation bar.
-    // This is required for expo-splash-screen.
-    setTheme(R.style.AppTheme);
+    setTheme(R.style.AppTheme)
     super.onCreate(null)
+    holdSplashUntilHome()
+  }
 
+  private fun holdSplashUntilHome() {
+    val content = findViewById<View>(android.R.id.content)
+    val started = SystemClock.uptimeMillis()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      splashScreen.setOnExitAnimationListener { splash ->
+        splash.animate().alpha(0f).setDuration(160L).withEndAction { splash.remove() }.start()
+      }
+    }
+
+    // React can attach an empty root before its first UI commit. Wait for the
+    // header, which is present even with no songs or denied media permission.
+    content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+      override fun onPreDraw(): Boolean {
+        val header = ReactFindViewUtil.findView(content, "musyx-home-header")
+        val ready = header != null && header.width > 0 && header.height > 0
+        // Fail open if startup fails, so a development error is never hidden indefinitely.
+        if (!ready && SystemClock.uptimeMillis() - started < 8000L) return false
+        content.viewTreeObserver.removeOnPreDrawListener(this)
+        if (ready && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+          window.setBackgroundDrawableResource(R.drawable.splashscreen)
+          content.alpha = 0f
+          content.animate().alpha(1f).setDuration(160L).withEndAction {
+            window.setBackgroundDrawableResource(R.color.splashscreen_background)
+          }.start()
+        }
+        return true
+      }
+    })
   }
 
   /**

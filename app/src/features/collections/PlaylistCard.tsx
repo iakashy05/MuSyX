@@ -1,5 +1,5 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Pin } from 'lucide-react-native';
+import Pin from 'lucide-react-native/icons/pin';
 import { PlaylistIcon } from './PlaylistIcon';
 import { theme } from '@/shared/theme';
 

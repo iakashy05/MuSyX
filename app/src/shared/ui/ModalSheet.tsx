@@ -9,7 +9,7 @@ import {
   Pressable,
   DimensionValue,
 } from 'react-native';
-import { X } from 'lucide-react-native';
+import X from 'lucide-react-native/icons/x';
 import { IconButton } from './IconButton';
 import { theme } from '@/shared/theme';
 

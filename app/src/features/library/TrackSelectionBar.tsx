@@ -1,5 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { FolderPlus, Heart, ListPlus, X } from 'lucide-react-native';
+import FolderPlus from 'lucide-react-native/icons/folder-plus';
+import Heart from 'lucide-react-native/icons/heart';
+import ListPlus from 'lucide-react-native/icons/list-plus';
+import X from 'lucide-react-native/icons/x';
 import { IconButton } from '@/shared/ui';
 import { theme } from '@/shared/theme';
 import type { useTrackSelection } from './useTrackSelection';

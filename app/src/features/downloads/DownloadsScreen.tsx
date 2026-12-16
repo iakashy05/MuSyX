@@ -7,7 +7,8 @@ import {
   Pressable,
   Alert,
 } from 'react-native';
-import { Download, FolderDown } from 'lucide-react-native';
+import Download from 'lucide-react-native/icons/download';
+import FolderDown from 'lucide-react-native/icons/folder-down';
 import { TopSearchHeader } from './TopSearchHeader';
 import { theme } from '@/shared/theme';
 
