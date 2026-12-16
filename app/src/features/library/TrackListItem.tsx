@@ -8,9 +8,11 @@ import { theme } from '@/shared/theme';
 interface TrackListItemProps {
   track: Track;
   isCurrent?: boolean;
-  onPress?: (track: Track) => void;
-  onMorePress?: (track: Track) => void;
-  onLongPress?: () => void;
+  rowKey: string;
+  index: number;
+  onPress: (track: Track, index: number) => void;
+  onMorePress: (track: Track, index: number) => void;
+  onToggle: (key: string) => void;
   selected?: boolean;
 }
 
@@ -19,7 +21,9 @@ export const TrackListItem = memo(function TrackListItem({
   isCurrent = false,
   onPress,
   onMorePress,
-  onLongPress,
+  rowKey,
+  index,
+  onToggle,
   selected,
 }: TrackListItemProps) {
   const { artwork: artworkUri, onArtworkError } = useTrackArtwork(track);
@@ -31,12 +35,12 @@ export const TrackListItem = memo(function TrackListItem({
         styles.container,
         (pressed || selected) && styles.pressed,
       ]}
-      onPress={() => onPress?.(track)}
-      onLongPress={onLongPress}
+      onPress={() => selected === undefined ? onPress(track, index) : onToggle(rowKey)}
+      onLongPress={() => onToggle(rowKey)}
       accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
       accessibilityState={selected === undefined ? undefined : { checked: selected }}
-      accessibilityActions={selected === undefined && onLongPress ? [{ name: 'longpress', label: 'Select song' }] : undefined}
-      onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onLongPress?.(); }}
+      accessibilityActions={selected === undefined ? [{ name: 'longpress', label: 'Select song' }] : undefined}
+      onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onToggle(rowKey); }}
       accessibilityLabel={(selected === undefined ? "Play " : "") + track.title + " by " + track.artist}
     >
       {/* Artwork Thumbnail */}
@@ -44,6 +48,7 @@ export const TrackListItem = memo(function TrackListItem({
         {showArtwork && artworkUri ? (
           <>
             <Image
+              resizeMethod="resize"
               source={{ uri: artworkUri }}
               style={styles.artworkImage}
               resizeMode="cover"
@@ -81,7 +86,7 @@ export const TrackListItem = memo(function TrackListItem({
         style={({ pressed }) => [styles.moreButton, pressed && styles.moreButtonPressed]}
         onPress={(e) => {
           e.stopPropagation?.();
-          onMorePress?.(track);
+          onMorePress(track, index);
         }}
         hitSlop={14}
         accessibilityRole="button"

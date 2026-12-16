@@ -4,6 +4,10 @@ import type { Track } from '@/shared/track';
 const native = Platform.OS === 'android' ? NativeModules.MuSyXArtwork : undefined;
 
 export const libraryIndexService = {
+  async revision(): Promise<string | null> {
+    return (await native?.audioRevision?.()) ?? null;
+  },
+
   async scanLocalAudio(): Promise<Track[] | null> {
     return native?.scanLocalAudio ? JSON.parse(await native.scanLocalAudio()) as Track[] : null;
   },

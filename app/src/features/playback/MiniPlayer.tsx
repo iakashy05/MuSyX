@@ -16,7 +16,7 @@ export function MiniPlayer() {
   } = usePlayer();
 
   const { openModal } = useNowPlaying();
-  const { artwork: miniArtwork, onArtworkError } = useTrackArtwork(currentTrack);
+  const { artwork: miniArtwork, onArtworkError } = useTrackArtwork(currentTrack, true);
   const progress = usePlaybackProgress();
   const position = progress.entryId === currentEntryId ? progress.position : 0;
   const duration = progress.entryId === currentEntryId ? progress.duration : 0;
@@ -48,6 +48,7 @@ export function MiniPlayer() {
           <View style={styles.artworkContainer}>
             {showArtwork && miniArtwork ? (
               <Image
+                  resizeMethod="resize"
                 source={{ uri: miniArtwork }}
                 style={styles.artworkImage}
                 resizeMode="cover"

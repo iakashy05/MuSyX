@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, EllipsisVertical, Music, Play, Shuffle } from 'lucide-react-native';
 import { Button, EmptyState, IconButton } from '@/shared/ui';
@@ -30,6 +30,13 @@ export function CollectionTrackList({
   const { playTrack, playCollection } = usePlayer();
   const { openMenu } = useTrackActions();
   const rows = useMemo(() => trackRows(tracks), [tracks]);
+  const playRow = useCallback((track: Track, index: number) => {
+    void playTrack(track, tracks, false, index);
+  }, [playTrack, tracks]);
+  const openRow = useCallback((track: Track, index: number) => {
+    if (onOpenTrackMenu) onOpenTrackMenu(track, index);
+    else openMenu(track);
+  }, [onOpenTrackMenu, openMenu]);
   const selection = useTrackSelection(rows);
   const { isSelecting, selected, toggle, clear } = selection;
   return (
@@ -60,13 +67,15 @@ export function CollectionTrackList({
       )}
       <FlatList
         data={rows}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={7}
         keyExtractor={(row) => row.key}
         renderItem={({ item, index }) => (
           <TrackListItem track={item.track} isCurrent={currentTrackId === item.track.id}
             selected={isSelecting ? selected.has(item.key) : undefined}
-            onLongPress={() => toggle(item.key)}
-            onPress={isSelecting ? () => toggle(item.key) : (track) => void playTrack(track, tracks, false, index)}
-            onMorePress={onOpenTrackMenu ? (track) => onOpenTrackMenu(track, index) : openMenu} />
+            rowKey={item.key} index={index} onToggle={toggle}
+            onPress={playRow} onMorePress={openRow} />
         )}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={emptyState === undefined ? (

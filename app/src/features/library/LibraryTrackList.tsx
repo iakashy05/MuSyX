@@ -97,18 +97,22 @@ export function LibraryTrackList({
     [playTrack]
   );
 
+  const handleMorePress = useCallback((track: Track) => openMenu(track), [openMenu]);
+
   const renderItem = useCallback(
-    ({ item }: { item: TrackRow }) => (
+    ({ item, index }: { item: TrackRow; index: number }) => (
       <TrackListItem
         track={item.track}
         isCurrent={currentTrackId === item.track.id}
         selected={isSelecting ? selected.has(item.key) : undefined}
-        onLongPress={() => toggle(item.key)}
-        onPress={isSelecting ? () => toggle(item.key) : handleTrackPress}
-        onMorePress={openMenu}
+        rowKey={item.key}
+        index={index}
+        onToggle={toggle}
+        onPress={handleTrackPress}
+        onMorePress={handleMorePress}
       />
     ),
-    [currentTrackId, handleTrackPress, isSelecting, openMenu, selected, toggle]
+    [currentTrackId, handleTrackPress, isSelecting, handleMorePress, selected, toggle]
   );
 
   useEffect(() => { if (!error) setHeaderHeight(0); }, [error]);
@@ -191,9 +195,9 @@ export function LibraryTrackList({
           hasMiniPlayer && styles.listContentWithMiniPlayer,
         ]}
         keyboardShouldPersistTaps="handled"
-        initialNumToRender={15}
-        maxToRenderPerBatch={15}
-        windowSize={21}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={7}
         updateCellsBatchingPeriod={40}
         removeClippedSubviews={false}
       />

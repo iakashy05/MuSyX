@@ -13,23 +13,31 @@ internal data class SavedPlaybackQueue(
   val repeat: Int,
 )
 
-internal class PlaybackStateStore(private val prefs: SharedPreferences) {
+internal class PlaybackStateStore(
+  private val prefs: SharedPreferences,
+  private val progress: SharedPreferences,
+) {
   val initialized: Boolean get() = prefs.contains("queue")
 
   fun loadQueue(defaultRepeat: Int): SavedPlaybackQueue? {
     val raw = prefs.getString("queue", null) ?: return null
+    // Older installs have no version. A queue saved just before process death
+    // can also be newer than the last checkpoint, so retain its own position.
+    val version = prefs.getString("queueVersion", null)
+    val latest = if (version != null && version == progress.getString("queueVersion", null)) progress else prefs
     return SavedPlaybackQueue(
       entries = jsonObjects(JSONArray(raw)),
       order = jsonStrings(JSONArray(prefs.getString("order", "[]"))),
-      currentId = prefs.getString("current", null),
-      position = prefs.getLong("position", 0),
+      currentId = latest.getString("current", null),
+      position = latest.getLong("position", 0),
       shuffle = prefs.getBoolean("shuffle", false),
-      repeat = prefs.getInt("repeat", defaultRepeat),
+      repeat = latest.getInt("repeat", defaultRepeat),
     )
   }
 
-  fun saveQueue(queue: SavedPlaybackQueue) {
+  fun saveQueue(version: String, queue: SavedPlaybackQueue) {
     prefs.edit()
+      .putString("queueVersion", version)
       .putString("queue", JSONArray(queue.entries).toString())
       .putString("order", JSONArray(queue.order).toString())
       .putBoolean("shuffle", queue.shuffle)
@@ -40,7 +48,9 @@ internal class PlaybackStateStore(private val prefs: SharedPreferences) {
   }
 
   fun checkpoint(currentId: String?, position: Long, repeat: Int) {
-    prefs.edit().putString("current", currentId).putLong("position", position).putInt("repeat", repeat).apply()
+    val version = prefs.getString("queueVersion", null) ?: return
+    progress.edit().putString("queueVersion", version)
+      .putString("current", currentId).putLong("position", position).putInt("repeat", repeat).apply()
   }
 
   fun loadHistory(): List<JSONObject> = runCatching {

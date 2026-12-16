@@ -1,33 +1,36 @@
-import { NativeModules, Platform } from 'react-native';
+import { AppState, NativeModules, Platform } from 'react-native';
+import { createArtworkQueue } from './artworkQueue';
 
 const native = Platform.OS === 'android' ? NativeModules.MuSyXArtwork : undefined;
-const requests = new Map<string, Promise<string | null>>();
+const queue = createArtworkQueue(async (uri, modified) => native?.getArtwork(uri, modified) ?? null);
 const listeners = new Set<() => void>();
 let revision = 0;
+let appStateSubscription: ReturnType<typeof AppState.addEventListener> | undefined;
 
 export const artworkService = {
-  getArtwork(uri: string, modified = 0): Promise<string | null> {
-    if (!native || !uri) return Promise.resolve(null);
-    const key = `${uri}:${modified}`;
-    const pending = requests.get(key);
-    if (pending) return pending;
-    const request: Promise<string | null> = native.getArtwork(uri, modified)
-      .catch(() => null)
-      .finally(() => requests.delete(key));
-    requests.set(key, request);
-    return request;
-  },
+  request: queue.request,
+  evict: queue.evict,
 
   async clear() {
     await native?.clearArtwork();
-    requests.clear();
+    queue.clear();
     revision += 1;
-    listeners.forEach((listener) => listener());
+    listeners.forEach(listener => listener());
   },
 
   revision: () => revision,
   subscribe(listener: () => void) {
+    if (!listeners.size) {
+      queue.pause(AppState.currentState === 'background');
+      appStateSubscription = AppState.addEventListener('change', state => queue.pause(state === 'background'));
+    }
     listeners.add(listener);
-    return () => { listeners.delete(listener); };
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) {
+        appStateSubscription?.remove();
+        appStateSubscription = undefined;
+      }
+    };
   },
 };

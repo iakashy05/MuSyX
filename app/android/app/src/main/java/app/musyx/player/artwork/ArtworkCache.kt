@@ -19,6 +19,9 @@ internal object ArtworkCache {
   private val worker = ThreadPoolExecutor(1, 1, 15, TimeUnit.SECONDS, ArrayBlockingQueue(64))
     .apply { allowCoreThreadTimeOut(true) }
   private val misses = linkedSetOf<String>()
+  // Only the single artwork worker writes these files. Android can evict
+  // them independently, so recount before deleting anything.
+  private var estimatedBytes: Long? = null
 
   private fun directory(context: Context) = File(context.cacheDir, "musyx_thumbnails").apply { mkdirs() }
 
@@ -41,6 +44,7 @@ internal object ArtworkCache {
         directory(application).listFiles().orEmpty().forEach(File::delete)
         File(application.cacheDir, "musyx_artworks").listFiles().orEmpty().forEach(File::delete)
         misses.clear()
+        estimatedBytes = null
         completed(true)
       }
     } catch (_: RejectedExecutionException) {
@@ -55,7 +59,8 @@ internal object ArtworkCache {
     val folder = directory(context)
     val target = File(folder, "$key.jpg")
     if (target.length() > 0) {
-      target.setLastModified(System.currentTimeMillis())
+      val now = System.currentTimeMillis()
+      if (now - target.lastModified() > 60_000) target.setLastModified(now)
       return Uri.fromFile(target)
     }
     val picture = runCatching {
@@ -66,7 +71,7 @@ internal object ArtworkCache {
       } finally {
         retriever.release()
       }
-    }.getOrNull()
+    }.getOrElse { return null }
     if (picture == null || picture.isEmpty() || picture.size > MAX_SOURCE_BYTES) {
       misses.add(key)
       if (misses.size > 512) misses.remove(misses.first())
@@ -96,13 +101,27 @@ internal object ArtworkCache {
       temporary.delete()
     }
 
-    val files = folder.listFiles().orEmpty()
-    var bytes = files.sumOf(File::length)
-    files.sortedBy(File::lastModified).forEach { file ->
-      if (bytes <= MAX_CACHE_BYTES) return@forEach
-      val length = file.length()
-      if (file != target && file.delete()) bytes -= length
-    }
+    trimIfNeeded(folder, target)
     return Uri.fromFile(target)
+  }
+
+  private fun trimIfNeeded(folder: File, target: File) {
+    val estimate = estimatedBytes?.plus(target.length())
+    if (estimate != null && estimate <= MAX_CACHE_BYTES) {
+      estimatedBytes = estimate
+      return
+    }
+    val files = folder.listFiles() ?: return
+    var bytes = files.sumOf(File::length)
+    if (bytes > MAX_CACHE_BYTES) {
+      // Free space in batches so a full cache doesn't require sorting on every write.
+      val oldest = files.map { it to it.lastModified() }.sortedBy { it.second }
+      for ((file, _) in oldest) {
+        if (bytes <= MAX_CACHE_BYTES * 9 / 10) break
+        val length = file.length()
+        if (file != target && file.delete()) bytes -= length
+      }
+    }
+    estimatedBytes = bytes
   }
 }

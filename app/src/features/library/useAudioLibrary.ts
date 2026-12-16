@@ -4,6 +4,7 @@ import type { Track, TrackSortOption, SortDirection, TrackMetadata } from '@/sha
 import { scanAudioFiles } from './mediaScannerService';
 import { storageService } from '@/shared/storageService';
 import { libraryIndexService } from './libraryIndexService';
+import { createLibraryRefresh } from './libraryRefresh';
 import { folderKey, groupTracksByFolder, trackMatches } from './librarySelectors';
 import { checkAudioPermissions, requestAudioPermissions, type PermissionStatusResult } from './audioPermissions';
 
@@ -24,32 +25,41 @@ export function useAudioLibraryInternal() {
   const settingsRef = useRef(defaultSettings);
   const settingsWrites = useRef<Promise<void>>(Promise.resolve());
   const scan = useRef<Promise<void> | null>(null);
+  const [library] = useState(() => createLibraryRefresh(
+    libraryIndexService.revision, scanAudioFiles, libraryIndexService.saveIndex,
+  ));
 
-  const performScan = useCallback((request = false, initial = false) => {
+  const performScan = useCallback((reason: 'initial' | 'request' | 'manual' | 'resume') => {
     if (scan.current) return scan.current;
-    if (initial || request) setLoading(true);
-    else setRefreshing(true);
+    if (reason === 'initial' || reason === 'request') setLoading(true);
+    if (reason === 'manual') setRefreshing(true);
     setError(null);
     scan.current = (async () => {
       try {
-        const permission = await (request ? requestAudioPermissions() : checkAudioPermissions());
-        setPermissionStatus(permission);
+        const permission = await (reason === 'request' ? requestAudioPermissions() : checkAudioPermissions());
+        setPermissionStatus(previous => previous?.status === permission.status &&
+          previous.granted === permission.granted && previous.canAskAgain === permission.canAskAgain
+          ? previous : permission);
         if (!permission.granted) {
+          library.reset();
+          setScanStats(null);
           setIndexedTracks([]);
           return;
         }
-        if (initial) {
-          const cached = await libraryIndexService.readIndex().catch(() => null) ?? await storageService.getCachedTracks();
+        if (reason === 'initial') {
+          const index = await libraryIndexService.readIndex().catch(() => null);
+          library.reset(index ?? undefined);
+          const cached = index ?? await storageService.getCachedTracks();
           if (cached.length) {
             setIndexedTracks(cached);
             setLoading(false);
             setRefreshing(true);
           }
         }
-        const result = await scanAudioFiles();
-        setIndexedTracks(result.tracks);
-        setScanStats({ count: result.count, durationMs: result.scanDurationMs });
-        await libraryIndexService.saveIndex(result.tracks).catch(console.warn);
+        await library.refresh(reason !== 'resume', result => {
+          setIndexedTracks(result.tracks);
+          setScanStats({ count: result.count, durationMs: result.scanDurationMs });
+        });
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : 'Could not scan the music library.');
       } finally {
@@ -59,7 +69,7 @@ export function useAudioLibraryInternal() {
       }
     })();
     return scan.current;
-  }, []);
+  }, [library]);
 
   useEffect(() => {
     let active = true;
@@ -77,10 +87,10 @@ export function useAudioLibraryInternal() {
     metadataWrites.current = storageService.getTrackMetadata().then((saved) => {
       if (active) { metadataRef.current = saved; setMetadata(saved); }
     });
-    void performScan(false, true);
+    void performScan('initial');
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      void performScan();
+      void performScan('resume');
     });
     return () => { active = false; subscription.remove(); };
   }, [performScan]);
@@ -147,8 +157,8 @@ export function useAudioLibraryInternal() {
       const selected = settingsRef.current.excludedFolders;
       updateSettings({ excludedFolders: selected.includes(id) ? selected.filter((folder) => folder !== id) : [...selected, id] });
     },
-    requestPermissionAndScan: () => performScan(true),
-    rescan: () => performScan(),
+    requestPermissionAndScan: () => performScan('request'),
+    rescan: () => performScan('manual'),
     openAppSettings: () => Linking.openSettings().catch(console.warn),
   };
 }

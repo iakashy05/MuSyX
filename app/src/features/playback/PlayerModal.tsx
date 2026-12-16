@@ -51,16 +51,18 @@ export function PlayerModal({ onGoToSong }: { onGoToSong: (id: string) => void }
   const { isModalVisible, closeModal } = useNowPlaying();
   const { isFavorite, toggleFavorite } = useFavorites();
   const trackActions = useTrackActions();
-  const [queueVisible, setQueueVisible] = useState(false);
+  const [queue, setQueue] = useState<'open' | 'closing' | null>(null);
+  const queueVisible = queue !== null;
   const { width, height } = useWindowDimensions();
   const open = isModalVisible && !!currentTrack;
-  const closeQueue = useCallback(() => setQueueVisible(false), []);
-  const { presented, translateY, ignoreSeek, swipeRevision, gestureHandlers } = usePlayerDismissal({
-    open, queueVisible, height, closeModal, onHidden: closeQueue,
+  const closeQueue = useCallback(() => setQueue('closing'), []);
+  const hideQueue = useCallback(() => setQueue(null), []);
+  const { presented, translateY, ignoreSeek, cancelScrub, gestureHandlers } = usePlayerDismissal({
+    open, queueVisible, height, closeModal, onHidden: hideQueue,
   });
   const artworkSize = Math.max(100, Math.min(width - 48, height - 366, 360));
-  const { artwork: modalArtwork, onArtworkError } = useTrackArtwork(open || presented ? currentTrack : null);
-  if (!currentTrack) {
+  const { artwork: modalArtwork, onArtworkError } = useTrackArtwork(open || presented ? currentTrack : null, true);
+  if (!currentTrack || (!open && !presented)) {
     return null;
   }
 
@@ -70,10 +72,11 @@ export function PlayerModal({ onGoToSong }: { onGoToSong: (id: string) => void }
   return (
     <ToastModal
       visible={open || presented}
+      hardwareAccelerated
       animationType="none"
       transparent={true}
       statusBarTranslucent={true}
-      onRequestClose={() => queueVisible ? setQueueVisible(false) : closeModal()}
+      onRequestClose={() => queueVisible ? closeQueue() : closeModal()}
     >
       {/* Observe touch events even when a child such as the slider keeps responder ownership. */}
       <View
@@ -165,7 +168,7 @@ export function PlayerModal({ onGoToSong }: { onGoToSong: (id: string) => void }
             <View>
               {/* Seeker / Slider */}
               <SeekBar active={open && !queueVisible} currentEntryId={currentEntryId}
-                trackDuration={currentTrack.duration || 0} ignoreSeek={ignoreSeek} swipeRevision={swipeRevision} seekTo={seekTo} />
+                trackDuration={currentTrack.duration || 0} ignoreSeek={ignoreSeek} cancelScrub={cancelScrub} seekTo={seekTo} />
               {/* Playback controls */}
               <View style={styles.controlsSection}>
                 <TouchableOpacity
@@ -223,7 +226,7 @@ export function PlayerModal({ onGoToSong }: { onGoToSong: (id: string) => void }
                 <TouchableOpacity
                   activeOpacity={0.72}
                   style={styles.secondaryControl}
-                  onPress={() => setQueueVisible(true)}
+                  onPress={() => setQueue('open')}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Current Queue"
@@ -236,7 +239,7 @@ export function PlayerModal({ onGoToSong }: { onGoToSong: (id: string) => void }
             </View>
           </View>
         </Animated.View>
-        {open && queueVisible && <QueuePanel onClose={() => setQueueVisible(false)} />}
+        {open && queueVisible && <QueuePanel closing={queue === 'closing'} onClose={closeQueue} onHidden={hideQueue} />}
       </View>
     </ToastModal>
   );

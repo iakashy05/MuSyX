@@ -1,6 +1,7 @@
+import { usePanelEntrance } from '@/shared/ui/usePanelEntrance';
 import { ToastModal } from '@/shared/toast/ToastHost';
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Alert, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronDown, ChevronRight, FolderOpen, X } from 'lucide-react-native';
 import { useAudioLibrary } from '@/features/library/AudioLibraryContext';
 import { usePlayer } from '@/features/playback/PlayerContext';
@@ -36,6 +37,7 @@ function SettingRow({ title, detail, icon, onPress }: {
 }
 
 export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
+  const entrance = usePanelEntrance(isOpen, 'left');
   const { run } = useToast();
   const { folders, excludedFolders, toggleExcludedFolder } = useAudioLibrary();
   const { clearHistory, reset, sleepRemaining, setSleepTimer } = usePlayer();
@@ -54,7 +56,7 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
     <ToastModal visible={isOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close settings" onPress={close} />
-        <View style={styles.drawer} accessibilityViewIsModal>
+        <Animated.View style={[styles.drawer, entrance]} accessibilityViewIsModal>
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.heading}>Settings</Text>
             <TouchableOpacity activeOpacity={0.72} style={styles.close} accessibilityRole="button" accessibilityLabel="Close settings"
@@ -107,7 +109,7 @@ export function ProfileDrawer({ isOpen, onClose }: ProfileDrawerProps) {
               <SettingRow title="Reset playback" onPress={() => confirm('Stop playback and clear the queue?', 'Reset', reset)} />
             </View>}
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </ToastModal>
   );

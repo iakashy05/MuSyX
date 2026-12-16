@@ -1,6 +1,8 @@
+import { usePanelEntrance } from './usePanelEntrance';
 import { ToastModal } from '@/shared/toast/ToastHost';
 import React from 'react';
 import {
+  Animated,
   StyleSheet,
   View,
   Text,
@@ -32,6 +34,7 @@ export function ModalSheet({
   maxHeight = '80%',
   children,
 }: ModalSheetProps) {
+  const entrance = usePanelEntrance(visible, 'bottom');
   return (
     <ToastModal
       visible={visible}
@@ -42,7 +45,7 @@ export function ModalSheet({
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Dismiss sheet" />
 
-        <View style={[styles.sheet, { maxHeight }]}>
+        <Animated.View style={[styles.sheet, { maxHeight }, entrance]}>
           {showHandle && (
             <View style={styles.handleContainer}>
               <View style={styles.handleBar} />
@@ -68,7 +71,7 @@ export function ModalSheet({
           )}
 
           {children}
-        </View>
+        </Animated.View>
       </View>
     </ToastModal>
   );

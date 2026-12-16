@@ -38,7 +38,12 @@ private const val CLEAR_CONTROLS_COMMAND = "app.musyx.player.CLEAR_CONTROLS"
 class PlaybackService : MediaSessionService() {
   private lateinit var player: ExoPlayer
   private lateinit var session: MediaSession
-  private val stateStore by lazy { PlaybackStateStore(getSharedPreferences("musyx_playback_v2", MODE_PRIVATE)) }
+  private val stateStore by lazy {
+    PlaybackStateStore(
+      getSharedPreferences("musyx_playback_v2", MODE_PRIVATE),
+      getSharedPreferences("musyx_progress", MODE_PRIVATE),
+    )
+  }
   private val handler = Handler(Looper.getMainLooper())
   private val entries = linkedMapOf<String, JSONObject>()
   private var shuffledIds = emptyList<String>()
@@ -552,7 +557,7 @@ class PlaybackService : MediaSessionService() {
 
   private fun saveQueue() {
     queueVersion = UUID.randomUUID().toString()
-    stateStore.saveQueue(SavedPlaybackQueue(
+    stateStore.saveQueue(queueVersion, SavedPlaybackQueue(
       entries = entries.values.toList(),
       order = shuffledIds,
       currentId = currentId(),

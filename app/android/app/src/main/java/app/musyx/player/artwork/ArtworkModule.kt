@@ -55,6 +55,28 @@ class ArtworkModule(private val context: ReactApplicationContext) : ReactContext
   }
 
   @ReactMethod
+  fun audioRevision(promise: Promise) {
+    scanWorker.execute {
+      if (Build.VERSION.SDK_INT < 30) {
+        promise.resolve(null)
+        return@execute
+      }
+      try {
+        // Generation numbers are only comparable within one database version and volume.
+        val revision = JSONArray()
+        MediaStore.getExternalVolumeNames(context).sorted().forEach { volume ->
+          revision.put(JSONArray().put(volume).put(MediaStore.getVersion(context, volume))
+            .put(MediaStore.getGeneration(context, volume)))
+        }
+        promise.resolve(revision.toString())
+      } catch (_: Exception) {
+        // A provider may be unavailable while removable storage is changing.
+        promise.resolve(null)
+      }
+    }
+  }
+
+  @ReactMethod
   fun scanLocalAudio(promise: Promise) {
     scanWorker.execute {
       try {

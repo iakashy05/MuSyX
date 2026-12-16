@@ -1,10 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, type FlatList, type GestureResponderEvent, type ViewProps, useAnimatedValue } from 'react-native';
+import { Animated, Easing, PixelRatio, type FlatList, type GestureResponderEvent, type ViewProps, useAnimatedValue } from 'react-native';
 import type { QueueEntry } from './nativePlaybackService';
-
-export const ROW_HEIGHT = 64;
-const TARGET_BUFFER = 5;
-const EDGE = 64;
+import { dropIndex, edgeSpeed, rowShift, ROW_HEIGHT } from './queueMotion';
 
 interface Drag {
   entry: QueueEntry;
@@ -15,6 +12,7 @@ interface Drag {
   grabY: number;
   dy: number;
   settling: boolean;
+  lastFrame?: number;
   captured: boolean;
   renderedTop: number;
 }
@@ -25,13 +23,6 @@ interface RowMotion {
   target: number;
 }
 
-function rowShift(item: Drag | null, index: number) {
-  if (!item) return 0;
-  if (index > item.from && index <= item.to) return -ROW_HEIGHT;
-  if (index < item.from && index >= item.to) return ROW_HEIGHT;
-  return 0;
-}
-
 export function slide(value: Animated.Value, toValue: number, duration = 145) {
   return Animated.timing(value, {
     toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false,
@@ -39,8 +30,8 @@ export function slide(value: Animated.Value, toValue: number, duration = 145) {
 }
 
 export function useQueueDrag(entries: QueueEntry[], current: number, currentEntryId: string | undefined,
-  moveEntry: (id: string, targetId: string) => Promise<void>) {
-  const [preview, setPreview] = useState<QueueEntry | null>(null);
+  moveEntry: (id: string, targetId: string) => Promise<boolean>) {
+  const [preview, setPreview] = useState<{ entry: QueueEntry; artwork: string | null } | null>(null);
   const drag = useRef<Drag | null>(null);
   const rows = useRef(new Map<string, RowMotion>());
   const registerRow = useCallback((id: string, index: number, position: Animated.Value) => {
@@ -82,6 +73,7 @@ export function useQueueDrag(entries: QueueEntry[], current: number, currentEntr
       position.stopAnimation();
       lift.stopAnimation();
       for (const row of rows.current.values()) {
+        if (!row.target) continue;
         row.target = 0;
         row.position.setValue(0);
       }
@@ -92,21 +84,19 @@ export function useQueueDrag(entries: QueueEntry[], current: number, currentEntr
     const min = (current + 1) * ROW_HEIGHT;
     const max = (entries.length - 1) * ROW_HEIGHT;
     const contentTop = Math.max(min, Math.min(max, item.initialTop + item.dy + offset.current));
-    const top = contentTop - offset.current;
+    const top = PixelRatio.roundToNearestPixel(contentTop - offset.current);
     if (item.renderedTop !== top) {
       item.renderedTop = top;
       position.setValue(top);
     }
-    const currentTarget = item.to * ROW_HEIGHT;
-    const target = Math.abs(contentTop - currentTarget) > ROW_HEIGHT / 2 + TARGET_BUFFER
-      ? Math.round(contentTop / ROW_HEIGHT) : item.to;
+    const target = dropIndex(contentTop, item.to);
     if (item.to !== target) {
       item.to = target;
       animateRows(item);
     }
   };
 
-  const start = (entry: QueueEntry, index: number, event: GestureResponderEvent) => {
+  const start = useCallback((entry: QueueEntry, index: number, event: GestureResponderEvent, artwork: string | null) => {
     if (drag.current || viewport.current === 0) return;
     const { pageY, locationY } = event.nativeEvent;
     const initialTop = index * ROW_HEIGHT - offset.current;
@@ -118,41 +108,45 @@ export function useQueueDrag(entries: QueueEntry[], current: number, currentEntr
     drag.current = item;
     position.setValue(item.initialTop);
     lift.setValue(1);
-    slide(lift, 1.025, 115).start();
-    setPreview(entry);
+    slide(lift, 1.015, 105).start();
+    setPreview({ entry, artwork });
+  }, [lift, position]);
 
-    let lastFrame: number | undefined;
-    const autoScroll = (now: number) => {
-      if (drag.current !== item || item.settling) return;
-      const elapsed = lastFrame === undefined ? 0 : Math.min(now - lastFrame, 32);
-      lastFrame = now;
-      const finger = item.initialTop + item.dy + item.grabY;
-      const edge = Math.min(EDGE, viewport.current / 3);
-      const direction = finger < edge ? (finger - edge) / edge
-        : finger > viewport.current - edge ? (finger - (viewport.current - edge)) / edge : 0;
-      const speed = Math.max(-1, Math.min(1, direction));
-      const max = Math.max(0, entries.length * ROW_HEIGHT - viewport.current);
-      const next = Math.max(0, Math.min(max, offset.current + speed * elapsed * 0.52));
-      if (item.captured && next !== offset.current) {
-        offset.current = next;
-        list.current?.scrollToOffset({ offset: next, animated: false });
-      }
+  // Only edge scrolling needs frames between touch events.
+  const scrollAtEdge = (now: number) => {
+    frame.current = null;
+    const item = drag.current;
+    if (!item || item.settling) return;
+    const elapsed = item.lastFrame === undefined ? 0 : Math.min(32, now - item.lastFrame);
+    item.lastFrame = now;
+    const speed = edgeSpeed(item.initialTop + item.dy + item.grabY, viewport.current);
+    const max = Math.max(0, entries.length * ROW_HEIGHT - viewport.current);
+    if (!speed || (speed < 0 ? offset.current <= 0 : offset.current >= max)) {
+      item.lastFrame = undefined;
+      return;
+    }
+    if (elapsed > 0) {
+      const next = Math.max(0, Math.min(max, offset.current + speed * elapsed));
+      offset.current = next;
+      list.current?.scrollToOffset({ offset: next, animated: false });
       updatePosition(item);
-      frame.current = requestAnimationFrame(autoScroll);
-    };
-    frame.current = requestAnimationFrame(autoScroll);
+    }
+    frame.current = requestAnimationFrame(scrollAtEdge);
   };
 
   const move = (event: GestureResponderEvent) => {
     const item = drag.current;
-    if (!item || item.settling) return;
+    if (!item || item.settling || event.nativeEvent.touches.length > 1) return;
     item.dy = event.nativeEvent.pageY - item.initialFingerY;
+    updatePosition(item);
+    if (frame.current === null && edgeSpeed(item.initialTop + item.dy + item.grabY, viewport.current)) {
+      frame.current = requestAnimationFrame(scrollAtEdge);
+    }
   };
 
   const finish = (commit: boolean) => {
     const item = drag.current;
     if (!item || item.settling) return;
-    if (commit) updatePosition(item);
     item.settling = true;
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = null;
@@ -163,22 +157,22 @@ export function useQueueDrag(entries: QueueEntry[], current: number, currentEntr
       animateRows(item);
     }
     Animated.parallel([
-      slide(position, destination * ROW_HEIGHT - offset.current),
-      slide(lift, 1),
+      slide(position, destination * ROW_HEIGHT - offset.current, 115),
+      slide(lift, 1, 115),
     ]).start(async ({ finished }) => {
       if (!finished || drag.current !== item) return;
       const target = entries[destination];
-      try {
-        if (target && destination !== item.from) await moveEntry(item.entry.id, target.id);
-      } finally {
-        if (drag.current === item) {
-          drag.current = null;
-          animateRows(null);
-          setPreview(null);
-        }
+      // Keep the overlay in place until the new entries commit and reset the transforms.
+      if (target && destination !== item.from && await moveEntry(item.entry.id, target.id)) return;
+      if (drag.current === item) {
+        drag.current = null;
+        animateRows(null);
+        setPreview(null);
       }
     });
   };
+
+  const isDragging = useCallback(() => drag.current !== null, []);
 
   const handlers: ViewProps = {
     onLayout: (event) => { viewport.current = event.nativeEvent.layout.height; },
@@ -197,7 +191,7 @@ export function useQueueDrag(entries: QueueEntry[], current: number, currentEntr
 
   return {
     preview, registerRow, list, position, lift, start, handlers,
-    isDragging: () => drag.current !== null,
+    isDragging,
     updateScrollOffset: (value: number) => {
       if (!drag.current) offset.current = Math.max(0, value);
     },

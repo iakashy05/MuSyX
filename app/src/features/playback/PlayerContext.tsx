@@ -8,6 +8,7 @@ import { nativePlaybackService } from './nativePlaybackService';
 import type { PlaybackSnapshot, PlaybackProgress, QueueEntry, PlaybackCommand } from './nativePlaybackService';
 
 import { migratePlayback, queueEntry } from './playbackMigration';
+import { coalesceReads } from './playbackUpdates';
 
 export type PlaybackMode = 'loop' | 'one' | 'shuffle';
 
@@ -29,7 +30,7 @@ export interface PlayerContextType {
   addTracksToQueue(tracks: Track[]): Promise<void>;
   jumpToEntry(id: string): Promise<void>;
   removeEntry(id: string): Promise<void>;
-  moveEntry(id: string, targetId: string): Promise<void>;
+  moveEntry(id: string, targetId: string): Promise<boolean>;
   clearUpcoming(): Promise<void>;
   clearHistory(): Promise<void>;
   reset(): Promise<void>;
@@ -104,12 +105,10 @@ export function PlayerProvider({ children, onReset }: { children: ReactNode; onR
   useEffect(() => {
     if (!nativePlaybackService.available) return;
     let mounted = true;
-    let reading = false;
-    const update = () => {
-      if (reading || !mounted || AppState.currentState === 'background') return;
-      reading = true;
-      run({ action: 'snapshot' }).catch(console.warn).finally(() => { reading = false; });
-    };
+    const update = coalesceReads(async () => {
+      if (!mounted || AppState.currentState === 'background') return;
+      await run({ action: 'snapshot' }).catch(console.warn);
+    });
     const subscription = nativePlaybackService.subscribe(update);
     const initialize = pending.current.then(async () => {
       const next = await migratePlayback(() => mounted);
@@ -119,33 +118,41 @@ export function PlayerProvider({ children, onReset }: { children: ReactNode; onR
       }
     });
     pending.current = initialize.catch(console.warn);
-    let readingProgress = false;
-    let lastProgressRead = 0;
-    const readProgress = async (force = false) => {
-      if (!mounted || readingProgress || AppState.currentState !== 'active' || !progressListeners.size) return;
-      if (!force && !latestSnapshot.current.isPlaying && Date.now() - lastProgressRead < 1_000) return;
-      readingProgress = true;
-      lastProgressRead = Date.now();
-      try {
-        const value = await nativePlaybackService.progress();
-        if (mounted && value) setProgress(value);
-      } catch { /* The connection is retried on the next foreground update. */ }
-      finally { readingProgress = false; }
-    };
-    const timer = setInterval(() => void readProgress(), 300);
     const appState = AppState.addEventListener('change', (state) => {
-      if (state === 'active') { update(); void readProgress(true); }
+      if (state === 'active') void update();
       if (state === 'background') void run({ action: 'checkpoint' }).catch(console.warn).finally(() => {
         if (AppState.currentState === 'background') nativePlaybackService.disconnect();
       });
     });
     return () => {
       mounted = false;
-      clearInterval(timer);
       appState.remove();
       subscription?.remove();
     };
   }, [run]);
+
+  // A seek or track change produces a fresh snapshot even while paused.
+  useEffect(() => {
+    if (!nativePlaybackService.available || !snapshot.currentId) {
+      setProgress(emptyProgress);
+      return;
+    }
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      if (disposed || AppState.currentState !== 'active' || !progressListeners.size) return;
+      try {
+        const value = await nativePlaybackService.progress();
+        if (!disposed && value) setProgress(value);
+      } catch { /* Retry on the next playing tick or player update. */ }
+      if (!disposed && snapshot.isPlaying) timer = setTimeout(poll, 300);
+    };
+    void poll();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [snapshot]);
 
   useEffect(() => {
     if (!nativePlaybackService.available || !scanStats || !snapshot.initialized || !latestSnapshot.current.entries.length) return;
@@ -178,7 +185,10 @@ export function PlayerProvider({ children, onReset }: { children: ReactNode; onR
         before.entries.some((entry) => entry.id === id) && !after.entries.some((entry) => entry.id === id)
           ? { type: 'tracks', operation: 'removed', destination: 'queue', count: 1 } : undefined).catch(() => {});
     },
-    moveEntry: (id: string, targetId: string) => command({ action: 'move', id, targetId }),
+    moveEntry: async (id: string, targetId: string) => {
+      const result = await report('queue', () => run({ action: 'move', id, targetId })).catch(() => null);
+      return !!result && result.before.entries !== result.after.entries;
+    },
     clearUpcoming: async () => {
       await report('queue', () => run({ action: 'clearUpcoming' }), ({ before, after }) =>
         before.entries.length > after.entries.length ? { type: 'success', action: 'queueCleared' } : undefined).catch(() => {});

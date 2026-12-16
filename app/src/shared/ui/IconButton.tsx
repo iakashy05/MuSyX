@@ -1,5 +1,8 @@
 import React from 'react';
 import {
+  Animated,
+  Easing,
+  useAnimatedValue,
   StyleSheet,
   Pressable,
   PressableProps,
@@ -25,10 +28,24 @@ export function IconButton({
   style,
   disabled,
   hitSlop = 8,
+  onPressIn,
+  onPressOut,
   ...props
 }: IconButtonProps) {
+  const scale = useAnimatedValue(1);
+  const animate = (down: boolean) => {
+    Animated.timing(scale, {
+      toValue: down ? 0.9 : 1,
+      duration: down ? 75 : 145,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+      isInteraction: false,
+    }).start();
+  };
   return (
     <Pressable
+      onPressIn={(event) => { animate(true); onPressIn?.(event); }}
+      onPressOut={(event) => { animate(false); onPressOut?.(event); }}
       style={({ pressed }) => [
         styles.base,
         styles[variant],
@@ -42,7 +59,7 @@ export function IconButton({
       accessibilityRole="button"
       {...props}
     >
-      {icon}
+      <Animated.View pointerEvents="none" style={{ transform: [{ scale }] }}>{icon}</Animated.View>
     </Pressable>
   );
 }
@@ -71,7 +88,6 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
-    transform: [{ scale: 0.94 }],
   },
   disabled: {
     opacity: 0.4,

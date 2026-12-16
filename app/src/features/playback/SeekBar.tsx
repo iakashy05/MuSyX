@@ -5,16 +5,20 @@ import { Slider } from '@/shared/ui/Slider';
 import { formatDuration } from '@/shared/formatters';
 import { theme } from '@/shared/theme';
 
-export function SeekBar({ active, currentEntryId, trackDuration, ignoreSeek, swipeRevision, seekTo }: {
+export function SeekBar({ active, currentEntryId, trackDuration, ignoreSeek, cancelScrub, seekTo }: {
   active: boolean;
   currentEntryId?: string;
   trackDuration: number;
   ignoreSeek: RefObject<boolean>;
-  swipeRevision: number;
+  cancelScrub: RefObject<(() => void) | null>;
   seekTo: (seconds: number) => Promise<void>;
 }) {
   const [scrubValue, setScrubValue] = useState<number | null>(null);
-  useEffect(() => { setScrubValue(null); }, [currentEntryId, active, swipeRevision]);
+  useEffect(() => {
+    cancelScrub.current = () => setScrubValue(null);
+    return () => { cancelScrub.current = null; };
+  }, [cancelScrub]);
+  useEffect(() => { setScrubValue(null); }, [currentEntryId, active]);
   const progress = usePlaybackProgress(active);
   const position = progress.entryId === currentEntryId ? progress.position : 0;
   const duration = progress.entryId === currentEntryId ? progress.duration : 0;

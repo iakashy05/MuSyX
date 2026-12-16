@@ -13,7 +13,7 @@ export function usePlayerDismissal({ open, queueVisible, height, closeModal, onH
   const exitingBySwipe = useRef(false);
   const horizontalGesture = useRef(false);
   const ignoreSeek = useRef(false);
-  const [swipeRevision, setSwipeRevision] = useState(0);
+  const cancelScrub = useRef<(() => void) | null>(null);
 
   const [presented, setPresented] = useState(false);
   const hasPresented = useRef(false);
@@ -78,12 +78,15 @@ export function usePlayerDismissal({ open, queueVisible, height, closeModal, onH
       if (!shouldDrag(event)) return;
       swipeEngaged.current = true;
       ignoreSeek.current = true;
-      setSwipeRevision((revision) => revision + 1);
+      cancelScrub.current?.();
     }
     const start = swipeStart.current;
     if (start && nativeEvent.touches.length === 1) {
       const elapsed = nativeEvent.timestamp - start.lastTime;
-      if (elapsed > 0) start.velocity = (nativeEvent.pageY - start.lastY) / elapsed;
+      if (elapsed > 0) {
+        const speed = (nativeEvent.pageY - start.lastY) / elapsed;
+        start.velocity = elapsed > 60 ? speed : 0.6 * speed + 0.4 * start.velocity;
+      }
       start.lastY = nativeEvent.pageY;
       start.lastTime = nativeEvent.timestamp;
       translateY.setValue(Math.max(0, start.lastY - start.y));
@@ -116,7 +119,7 @@ export function usePlayerDismissal({ open, queueVisible, height, closeModal, onH
         exitingBySwipe.current = true;
         const remaining = Math.max(0, height - Math.max(0, start.lastY - start.y));
         const recentVelocity = nativeEvent.timestamp - start.lastTime < 80 ? start.velocity : 0;
-        const exitDuration = Math.max(100, Math.min(260, 2 * remaining / Math.max(2, recentVelocity)));
+        const exitDuration = Math.max(95, Math.min(235, 2 * remaining / Math.max(height / 145, recentVelocity)));
         // Continue from the last rendered drag position before changing modal visibility.
         Animated.timing(translateY, {
           toValue: height, duration: exitDuration, easing: Easing.out(Easing.quad),
@@ -139,7 +142,7 @@ export function usePlayerDismissal({ open, queueVisible, height, closeModal, onH
     presented,
     translateY,
     ignoreSeek,
-    swipeRevision,
+    cancelScrub,
     gestureHandlers: {
       onStartShouldSetResponderCapture: startSwipe,
       onStartShouldSetResponder: () => open && !queueVisible,
